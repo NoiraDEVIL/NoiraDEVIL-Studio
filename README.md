@@ -79,6 +79,7 @@ One menu at the top changes the whole program. Pick the one that fits your mood.
 - **Your rules.** Tell it things like "always night" or forbid words you are tired of. It works from the next message.
 - **Skills the agent opens by itself.** Ask for a fight, a film or a cinematic shot, and it reads the matching skill first: Fights, Story and film, Camera and shots. You can edit them or switch them off. The fight rules build on tests published in [h3-combat-impact](https://github.com/ayase0307/h3-combat-impact) (MIT).
 - **Your own skills and tools.** Add more skills, or connect MCP servers.
+- **Choose your own H3 models.** Put a MiniMax H3 `.safetensors` file into `models/diffusion_models` and pick it under **Settings, Model**, separately for clips and pictures. *Automatic* keeps the default.
 - **English, Bulgarian and Russian.**
 - **Private.** Chats, pictures and characters stay on your computer.
 - **Updates with one button.** If a new version does not start, the old one comes back by itself.

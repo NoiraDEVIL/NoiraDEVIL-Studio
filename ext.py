@@ -17,7 +17,7 @@ def windows_language():
         return "en"
 
 
-DEFAULT = {"lang": windows_language(), "about": "", "comfy_dir": "", "quality": "fast", "lora": "", "model": "",
+DEFAULT = {"lang": windows_language(), "about": "", "comfy_dir": "", "quality": "fast", "lora": "", "model": "", "video_model": "", "picture_model": "",
            "gpu_layers": -1, "context": 16384, "thinking": 1024, "temperature": 0.7, "skills_off": [], "servers": {}, "updates": True, "found": {}}
 
 
@@ -58,6 +58,12 @@ def change(a):
         if d and not (os.path.isfile(os.path.join(d, "ComfyUI", "main.py")) and os.path.isfile(os.path.join(d, "python_embeded", "python.exe"))):
             raise ValueError("В тази папка няма ComfyUI portable.")
         new["comfy_dir"] = d
+    for k, kind in (("video_model", "video"), ("picture_model", "image")):
+        if k in a:
+            import engine
+            if a[k] and a[k] not in [m["name"] for m in engine.choices(kind)]:
+                raise ValueError("Няма такъв модел.")
+            new[k] = a[k] or ""
     if "about" in a:
         new["about"] = str(a["about"])[:4000]
     if "model" in a:

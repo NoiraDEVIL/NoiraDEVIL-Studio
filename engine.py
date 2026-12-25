@@ -1,5 +1,5 @@
 """Everything the program needs to work by itself: finds, installs, starts and stops ComfyUI, the chat engine and the model files."""
-import ctypes, glob, hashlib, http.client, json, os, re, shutil, ssl, subprocess, sys, threading, time, urllib.error, urllib.request, zipfile
+import ctypes, glob, hashlib, http.client, json, os, re, shutil, struct, ssl, subprocess, sys, threading, time, urllib.error, urllib.request, zipfile
 import check
 import finder
 
@@ -46,6 +46,9 @@ def llama():
 
 def model(folder, *names):
     """First of the names that is on the disk, written the way ComfyUI wants it (relative to its folder)."""
+    kind = {VIDEO: "video", PICTURE: "image"}.get(names)
+    if kind and chosen(kind):
+        return chosen(kind)
     base = os.path.join(models_dir(), folder)
     for n in names:
         if os.path.isfile(os.path.join(base, n)):
@@ -63,8 +66,67 @@ def model(folder, *names):
 def model_file(folder, *names):
     """The same as a full path: in our models folder, or where the user already had it."""
     n = model(folder, *names)
+    if n and names in (VIDEO, PICTURE):
+        for d in model_dirs():
+            if os.path.isfile(os.path.join(d, n)):
+                return os.path.join(d, n)
     p = os.path.join(models_dir(), folder, n)
     return p if n and os.path.isfile(p) else finder.path(os.path.basename(n)) if n else ""
+
+
+_ABOUT = {}
+
+
+def about(path):
+    """What a MiniMax H3 file is, read from its header: kind 'video', 'image' or '', pruned, quant (partly INT8)."""
+    try:
+        st = os.stat(path)
+        key = (path, st.st_size, st.st_mtime)
+        if key not in _ABOUT:
+            with open(path, "rb") as f:
+                n = struct.unpack("<Q", f.read(8))[0]
+                h = json.loads(f.read(n)) if n < 3e8 else {}
+            keys = set(h)
+            h3 = {"video_patch_proj.weight", "condition_proj.weight"} <= keys and any(k.startswith("token_refiner.") for k in keys)
+            _ABOUT[key] = {"kind": ("video" if "audio_patch_proj.weight" in keys else "image") if h3 else "", "pruned": "adaln_t_table" in keys, "quant": any(v.get("dtype") == "I8" for v in h.values())}
+        return _ABOUT[key]
+    except (OSError, ValueError, struct.error, AttributeError):
+        return {"kind": "", "pruned": False, "quant": False}
+
+
+def model_dirs():
+    """The folders with clip and picture models that our ComfyUI sees."""
+    d = [os.path.join(models_dir(), "diffusion_models")]
+    for n, p in finder.saved().items():
+        if (n in VIDEO or n in PICTURE) and os.path.isfile(p) and finder.base(p) not in d:
+            d.append(finder.base(p))
+    return d
+
+
+def choices(kind):
+    """Every whole MiniMax H3 model of this kind on the disk: name for ComfyUI and size."""
+    out = {}
+    for d in model_dirs():
+        for p in glob.glob(os.path.join(glob.escape(d), "**", "*.safetensors"), recursive=True):
+            if about(p)["kind"] == kind and check.sound(p):
+                out.setdefault(os.path.relpath(p, d), round(os.path.getsize(p) / 1e9, 1))
+    return [{"name": n, "gb": g} for n, g in sorted(out.items(), key=lambda x: x[0].lower())]
+
+
+def chosen(kind):
+    """The model the user picked in the settings, or '' for automatic or when the file is gone."""
+    n = ext_settings().get({"video": "video_model", "image": "picture_model"}[kind]) or ""
+    return n if n and any(about(os.path.join(d, n))["kind"] == kind for d in model_dirs()) else ""
+
+
+def ext_settings():
+    import ext
+    return ext.settings()
+
+
+def shape_of(name):
+    """pruned and quant of a clip model, by the name ComfyUI uses."""
+    return next((about(os.path.join(d, name)) for d in model_dirs() if os.path.isfile(os.path.join(d, name))), {"kind": "", "pruned": "_pruned_" in name, "quant": "int8" in name.lower()})
 
 
 def have(name):

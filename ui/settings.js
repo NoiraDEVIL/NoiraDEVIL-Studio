@@ -55,6 +55,8 @@ function general(b){const s=conf.settings;if(news)version(b);else fresh().then(n
   b.append(row('Рестартиране','Нужно е само ако си променил файл на програмата. Разговорите и настройките остават.',btn('Рестартирай',()=>again())))}
 function model(b){const s=conf.settings,set=o=>send('/api/settings',o);
   b.append(row('Кой модел да отговаря','',pick(conf.models.map(m=>[m.path,`${m.name} (${m.gb} GB)`]),s.model,v=>set({model:v,gpu_layers:v.includes('Muse-Glimmer')?44:-1}))));
+  const kinds=[['Модел за клипове','video_model',conf.clips||[]],['Модел за снимки','picture_model',conf.pictures||[]]];
+  kinds.forEach(([t,k,l])=>b.append(row(t,'От папка models/diffusion_models. По-малък е по-бърз.',pick([['',T('Автоматично')],...l.map(m=>[m.name,`${m.name} (${m.gb} GB)`])],s[k]||'',v=>set({[k]:v})))));
   b.append(row('Памет за разговора','По-голяма памет помни повече, но е по-бавна и взима от видеокартата.',pick([8192,12288,16384,24576,32768,65536].map(n=>[n,n/1024+'K']),s.context,v=>set({context:+v}))));
   const g=inp(s.gpu_layers,'','number');g.min=-1;g.max=200;g.onchange=()=>set({gpu_layers:+g.value});b.append(row('Слоеве на видеокартата','-1 значи автоматично. За Muse-Glimmer най-доброто е 44.',g));
   b.append(row('Мислене преди отговор','0 е най-бързо, 1024 е за трудни задачи.',pick([0,512,1024,2048,4096].map(n=>[n,n]),s.thinking,v=>set({thinking:+v}))));

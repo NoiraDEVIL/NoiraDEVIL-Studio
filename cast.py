@@ -130,7 +130,9 @@ def image_graph(prompt, refs, shape, prefix, m, lora=None):
 
 def video_graph(prompt, refs, first, seconds, prefix, m, have, best=False, tail="", shape="16:9 (Widescreen)", lora=None):
     frames = 5 + 17 * round((seconds * 24 - 5 + (OVERLAP if tail else 0)) / 17)
-    full = "_pruned_" not in m["video"]  # the full-size model uses the NoiraDEVIL loader where it is installed
+    import engine
+    kind = engine.shape_of(m["video"])
+    full, plain = not kind["pruned"], not kind["quant"]  # the full-size model uses the NoiraDEVIL loader where it is installed
     g = {"size": {"class_type": "ResolutionSelector", "inputs": {"aspect_ratio": shape, "megapixels": 1.0, "multiple": 32}},
          "unet": {"class_type": "NoiraDEVILH3CurveLoader", "inputs": {"unet_name": m["video"]}} if full and "NoiraDEVILH3CurveLoader" in have else
                  {"class_type": "UNETLoader", "inputs": {"unet_name": m["video"], "weight_dtype": "default"}},
@@ -159,8 +161,10 @@ def video_graph(prompt, refs, first, seconds, prefix, m, have, best=False, tail=
         chain = [("H3MemoryOptimization", {"fused_qkv": "auto", "mlp_memory": "auto", "chunk_rows": 4096, "preserve_precision": True, "precision_mode": "Preserve native", "qkv_streaming_mode": "Auto",
                                            "embedding_memory_mode": "Auto", "kitchen_v_memory_mode": "Standard"}),
                  ("H3SparseAttention", {"video_budget": 0.15, "denser_early_late_steps": True}),
-                 ("NoiraDEVILH3HyperDriveV4", {"threshold": 0.15, "start_percent": 0.08, "end_percent": 0.92, "max_consecutive_hits": 4, "temporal_guard": True, "verbose": True})]
-        if full and "NoiraDEVILH3GroupReadAheadLoaderV105" in have:
+                 ("NoiraDEVILH3HyperDriveV4" if plain or "NoiraDEVILH3HyperDriveV4Curve" not in have else "NoiraDEVILH3HyperDriveV4Curve", {"threshold": 0.15, "start_percent": 0.08, "end_percent": 0.92, "max_consecutive_hits": 4, "temporal_guard": True, "verbose": True})]
+        if full and not plain:  # partly INT8: the normal loader, as in the NoiraDEVIL workflow for mixed models
+            g["unet"] = {"class_type": "UNETLoader", "inputs": {"unet_name": m["video"], "weight_dtype": "default"}}
+        if full and plain and "NoiraDEVILH3GroupReadAheadLoaderV105" in have:
             g["unet"] = {"class_type": "NoiraDEVILH3GroupReadAheadLoaderV105", "inputs": {"unet_name": m["video"], "weight_dtype": "default"}}
             g["rid"] = {"class_type": "NoiraDEVILH3AutoRunID", "inputs": {}}
             chain += [("NoiraDEVILH3AdaLNPinRetirementV75", {"mode": "release", "run_id": ["rid", 0]}), ("NoiraDEVILH3GroupReadAheadV105", {"enabled": True, "run_id": ["rid", 0]})]

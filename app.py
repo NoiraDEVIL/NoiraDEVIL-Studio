@@ -353,7 +353,7 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/gallery":
                 return self.send(gallery())
             if u.path == "/api/settings":
-                return self.send({"settings": {k: v for k, v in ext.settings().items() if k != "servers"}, "models": ext.models(), "skills": ext.skills(), "local": list(ext.local_skills()),
+                return self.send({"settings": {k: v for k, v in ext.settings().items() if k != "servers"}, "models": ext.models(), "clips": engine.choices("video"), "pictures": engine.choices("image"), "skills": ext.skills(), "local": list(ext.local_skills()),
                                   "servers": ext.servers(), "atomic": ext.atomic_servers(), "load": {k: ext.LOAD[k] for k in ("name", "done", "total", "error", "on")}})
             if u.path == "/api/setup":
                 return self.send(engine.overview())
