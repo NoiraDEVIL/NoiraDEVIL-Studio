@@ -78,7 +78,7 @@ def parse(text):
     m = re.match(r"\ufeff?---\s*\n(.*?)\n---\s*\n?(.*)", text, re.S)
     if m:
         body = m.group(2)
-        for k in ("name", "description"):
+        for k in ("name", "description", "words"):
             x = re.search(rf"^{k}:[ \t]*(.*(?:\n[ \t]+.*)*)", m.group(1), re.M)
             if x:
                 meta[k] = re.sub(r"\s+", " ", re.sub(r"^[>|][-+]?\s", "", x.group(1))).strip().strip("\"'")
@@ -92,21 +92,36 @@ def slug(name):
     return s
 
 
+def own_text():
+    """Skills that come with the program: {id: file}. A skill of the user with the same name takes their place."""
+    return {os.path.basename(p)[6:-3]: p for p in glob.glob(os.path.join(glob.escape(HERE), "lib", "skill_*.md"))}
+
+
 def skills():
-    off, out = settings()["skills_off"], []
-    for p in sorted(glob.glob(os.path.join(SKILLS, "*", "SKILL.md"))):
+    off, out, base = settings()["skills_off"], [], own_text()
+    mine = {os.path.basename(os.path.dirname(p)): p for p in glob.glob(os.path.join(glob.escape(SKILLS), "*", "SKILL.md"))}
+    for d, p in sorted({**base, **mine}.items()):
         with open(p, encoding="utf-8", errors="replace") as f:
             meta, _ = parse(f.read())
-        d = os.path.basename(os.path.dirname(p))
-        out.append({"id": d, "description": meta.get("description", ""), "on": d not in off})
+        words = parse(open_text(base[d]))[0].get("words", "") if d in base else ""  # only from our own files, because it is a pattern
+        out.append({"id": d, "description": meta.get("description", ""), "on": d not in off, "base": d in base, "changed": d in base and d in mine, "words": words})
     return out
+
+
+def open_text(p):
+    with open(p, encoding="utf-8", errors="replace") as f:
+        return f.read()
+
+
+def skill_file(sid):
+    p = os.path.join(SKILLS, sid, "SKILL.md")
+    return p if os.path.isfile(p) else own_text()[sid]
 
 
 def skill_text(sid):
     if sid not in [s["id"] for s in skills()]:
         raise ValueError("Няма такова умение.")
-    with open(os.path.join(SKILLS, sid, "SKILL.md"), encoding="utf-8", errors="replace") as f:
-        return f.read()
+    return open_text(skill_file(sid))
 
 
 def save_skill(name, description, body):
@@ -176,6 +191,8 @@ def copy_local(names):
 
 def delete_skill(sid):
     skill_text(sid)
+    if not os.path.isdir(os.path.join(SKILLS, sid)):
+        raise ValueError("Това умение е част от програмата. Можеш да го изключиш.")
     shutil.rmtree(os.path.join(SKILLS, sid))
 
 
@@ -195,7 +212,9 @@ def read_skill(a):
         return "There is no such skill. Available: " + ", ".join(s["id"] for s in skills() if s["on"]), True
     base = os.path.realpath(os.path.join(SKILLS, sid))
     p = os.path.realpath(os.path.join(base, str(a.get("file") or "SKILL.md")))
-    if not p.startswith(base + os.sep) or not os.path.isfile(p):
+    if not a.get("file") or a["file"] == "SKILL.md":
+        p = skill_file(sid)
+    elif not p.startswith(base + os.sep) or not os.path.isfile(p):
         return "This file is not in the skill.", True
     with open(p, encoding="utf-8", errors="replace") as f:
         text = parse(f.read())[1]
@@ -204,9 +223,12 @@ def read_skill(a):
     return f"[{sid}, part {min(n, parts)} of {parts}]\n" + text[(min(n, parts) - 1) * size:min(n, parts) * size], False
 
 
-def skill_index():
+def skill_index(asked=""):
+    """The list for the model. asked: what the user just wrote; a skill whose words are in it is named as the first step."""
     on = [s for s in skills() if s["on"]]
-    return "" if not on else "\nInstalled skills. When the request fits one, or the user writes /name, call read_skill first and follow it:\n" + "\n".join(f"- {s['id']}: {s['description'][:160]}" for s in on)
+    now = [s["id"] for s in on if s["words"] and re.search(rf"\b(?:{s['words']})", asked, re.I)]
+    return "" if not on else "\nInstalled skills. When the request fits one, or the user writes /name, call read_skill first and follow it:\n" + "\n".join(f"- {s['id']}: {s['description'][:160]}" for s in on) + (
+        "\nThis request needs: " + ", ".join(now) + ". If you have not read it in this conversation, call read_skill for it first, before any other tool." if now else "")
 
 
 # ---------- outside tools ----------

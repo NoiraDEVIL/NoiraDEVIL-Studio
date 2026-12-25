@@ -159,7 +159,7 @@ def run_turn(cid):
             t["text"] = ""
             t["status"] = "Мисля…" if brain.state["ready"] else "Зареждам модела…"
             s = ext.settings()
-            system = SYSTEM + about_cast() + (f"\nWhat the user wants you to know and follow:\n{s['about']}" if s["about"] else "") + rules.system() + ext.skill_index() + time.strftime("\nToday is %Y-%m-%d.")
+            system = SYSTEM + about_cast() + (f"\nWhat the user wants you to know and follow:\n{s['about']}" if s["about"] else "") + rules.system() + ext.skill_index(next((str(x["content"]) for x in reversed(c["messages"]) if x["role"] == "user"), "")) + time.strftime("\nToday is %Y-%m-%d.")
             tools = api_tools() + ([ext.READ] if any(x["on"] for x in ext.skills()) else []) + ext.outside_tools()
             room = s["context"] - 3200 - tokens(system) - tokens(tools)
             if room < 1500:

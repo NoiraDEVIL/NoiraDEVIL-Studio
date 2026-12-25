@@ -69,6 +69,7 @@ function chooser(b,names,go){const got=new Set;b.append(el('h3','',T(page==='ski
   if(!names.length)b.append(el('p','dim',T('Всичките вече са тук.')));
   names.forEach(n=>{const l=el('label','row'),i=el('input');i.type='checkbox';i.onchange=()=>i.checked?got.add(n):got.delete(n);l.append(el('span','',n),i);b.append(l)});
   const r=el('div','line');r.append(btn('Назад',()=>{choose=null;body()}));if(names.length)r.append(btn('Добави избраните',()=>{choose=null;go([...got])},'main'));b.append(r)}
+const OWN_SKILLS={fights:["Битки","Как се прави смислена битка: замах, удар, реакция, край."],story:["История и филм","Желание, пречка, обрат и край. За филми и дълги клипове."],camera:["Камера и кадри","Кога отблизо, кога отдалеч, ъгъл, движение и светлина."]};
 function skills_(b){
   if(choose)return chooser(b,conf.local,n=>send('/api/skill/local',{names:n}));
   if(edit){const n=inp(edit.id,''),d=inp(edit.description,'','area'),t=inp(edit.body,'','area');n.disabled=!!edit.id;d.rows=3;t.rows=16;
@@ -78,8 +79,8 @@ function skills_(b){
   const f=el('input');f.type='file';f.accept='.md,.txt,.zip,.skill';f.hidden=true;f.onchange=()=>{const x=f.files[0];if(x)send('/api/skill/import?name='+encodeURIComponent(x.name),x)};
   const r=el('div','line');r.append(btn('Ново умение',()=>{edit={};body()},'main'),btn('Добави от файл',()=>f.click()),btn('Добави от този компютър',()=>{choose=1;body()}),f);b.append(r);
   if(!conf.skills.length)b.append(el('p','dim',T('Още няма умения.')));
-  conf.skills.forEach(s=>{const c=el('div','row'),t=el('div');t.append(el('b','',s.id),el('small','',s.description));
-    c.append(t,btn('Редактирай',async()=>{edit=await api('/api/skill?id='+encodeURIComponent(s.id));body()}),btn('Изтрий',()=>confirm(T('Да изтрия ли умението {n}?',{n:s.id}))&&send('/api/skill/delete',{id:s.id})),sw(s.on,on=>send('/api/skill/toggle',{id:s.id,on}),s.id));b.append(c)})}
+  conf.skills.forEach(s=>{const c=el('div','row'),t=el('div');const own=s.base&&!s.changed&&OWN_SKILLS[s.id];t.append(el('b','',own?T(own[0]):s.id),el('small','',own?T(own[1]):s.description));
+    c.append(t,btn('Редактирай',async()=>{edit=await api('/api/skill?id='+encodeURIComponent(s.id));body()}),...(s.base&&!s.changed?[]:[btn(s.base?'Върни оригинала':'Изтрий',()=>confirm(T(s.base?'Да върна ли умението {n}, както беше в началото?':'Да изтрия ли умението {n}?',{n:s.id}))&&send('/api/skill/delete',{id:s.id}))]),sw(s.on,on=>send('/api/skill/toggle',{id:s.id,on}),s.id));b.append(c)})}
 function tools(b){
   if(choose)return chooser(b,conf.atomic,n=>send('/api/server/atomic',{names:n}));
   b.append(el('p','dim',T('Външните инструменти (MCP) дават на модела нови възможности, например търсене в интернет. Те са програми: добавяй само такива, на които вярваш.')));

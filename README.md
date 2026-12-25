@@ -77,7 +77,8 @@ One menu at the top changes the whole program. Pick the one that fits your mood.
 - **Fast or Quality.** Fast makes a clip in 4 steps. Quality uses 50.
 - **Your LoRAs.** Pick one, write its trigger words once, and they go into every prompt by themselves.
 - **Your rules.** Tell it things like "always night" or forbid words you are tired of. It works from the next message.
-- **Skills and tools.** Add your own skills, or connect MCP servers.
+- **Skills the agent opens by itself.** Ask for a fight, a film or a cinematic shot, and it reads the matching skill first: Fights, Story and film, Camera and shots. You can edit them or switch them off. The fight rules build on tests published in [h3-combat-impact](https://github.com/ayase0307/h3-combat-impact) (MIT).
+- **Your own skills and tools.** Add more skills, or connect MCP servers.
 - **English, Bulgarian and Russian.**
 - **Private.** Chats, pictures and characters stay on your computer.
 - **Updates with one button.** If a new version does not start, the old one comes back by itself.

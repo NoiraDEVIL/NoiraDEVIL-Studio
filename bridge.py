@@ -32,6 +32,10 @@ def place():
 place()
 NOWIN = 0x08000000
 CAMERAS = {"close-up": "a close-up", "medium": "a medium shot", "wide": "a wide shot"}
+MOVES = {"still": "The camera holds a static shot.", "push in": "The camera pushes in with small amplitude at slow speed.", "pull out": "The camera pulls out with small amplitude at slow speed.",
+         "pan left": "The camera pans left with small amplitude at slow speed.", "pan right": "The camera pans right with small amplitude at slow speed.", "follow": "The camera moves along in a smooth tracking shot.",
+         "arc": "The camera moves in a slow arc shot around them.", "shake": "The camera shakes slightly at the moment of the hit and is still again."}
+ANGLES = {"eye": "", "low": " from a low angle near the ground, looking up", "high": " from a high angle, looking down"}
 JOBS = os.path.join(HERE, "jobs.json")
 LOCK = threading.RLock()
 
@@ -87,6 +91,7 @@ def tools():
              "characters": chars,
              "shots": {"type": "array", "minItems": 1, "maxItems": 3, "description": "The shots in order.", "items": {"type": "object", "properties": {
                  "camera": {"type": "string", "enum": list(CAMERAS)},
+                 "angle": {"type": "string", "enum": list(ANGLES)}, "move": {"type": "string", "enum": list(MOVES), "description": "The one movement of the camera in this shot."},
                  "action": {"type": "string", "description": "In English: who is left and right, one clear action and how it ends. " + call},
                  "speaker": {"type": "string", "enum": ["none", *who]},
                  "line": {"type": "string", "description": "The exact spoken words, at most 12. Empty if nobody speaks."},
@@ -287,15 +292,15 @@ def video_prompt(a, refs, tail=""):
     weight = [1.2 + len(s["line"].split()) / 2.2 for s in shots]
     body, t = [], 0.0
     for i, s in enumerate(shots):
-        head = f"[Shot {i + 1}] " + (CAMERAS[s["camera"]].capitalize() + "." if i == 0 else
-                                       "At %02d:%06.3f, the camera cuts to %s." % (int(t // 60), t % 60, CAMERAS[s["camera"]]))
+        head = f"[Shot {i + 1}] " + (CAMERAS[s["camera"]].capitalize() + ANGLES[s.get("angle") or "eye"] + "." if i == 0 else
+                                       "At %02d:%06.3f, the camera cuts to %s." % (int(t // 60), t % 60, CAMERAS[s["camera"]] + ANGLES[s.get("angle") or "eye"]))
         text = head + (" The shot goes on without a cut from the moment before: the same camera, places, poses, light and movement. For the first second nobody speaks." if tail and i == 0 else "") + " " + sub(s["action"])
         if s["line"]:
             v = who[s["speaker"]]
             text += f" {v} (S{speakers.index(s['speaker']) + 1}) says in {people[s['speaker']]['voice'] or 'a natural voice'}" + (", " + sub(s["emotion"]).rstrip(".") if s["emotion"] else "") + f": <d>[English] {s['line']}</d>"
             if len(chars) > 1:
                 text += " The others listen with their lips closed."
-        text += " The camera pushes in with small amplitude at slow speed." if i == 0 and not tail else " The camera holds a static shot."
+        text += " " + MOVES[s.get("move") or ("push in" if i == 0 and not tail else "still")]
         body.append(text)
         t += T * weight[i] / sum(weight)
     look = ("The target video is a photorealistic live-action feature film with real actors, natural matte skin texture with fine pores, real fabric and metal and soft even light. The acting is small and natural."
@@ -612,7 +617,8 @@ def make_video(a):
         return "Give 1 to 3 shots.", True
     out = []
     for i, s in enumerate(shots, 1):
-        s = {k: str(s.get(k) or "").strip() for k in ("camera", "action", "speaker", "line", "emotion")}
+        s = {k: str(s.get(k) or "").strip() for k in ("camera", "action", "speaker", "line", "emotion", "angle", "move")}
+        s["angle"], s["move"] = s["angle"] if s["angle"] in ANGLES else "", s["move"] if s["move"] in MOVES else ""
         s["camera"], s["speaker"] = s["camera"] or "medium", s["speaker"].lower() or "none"
         s["line"] = re.sub(r"[<>\[\]]", "", s["line"]).strip(" \"'")
         if s["camera"] not in CAMERAS or len(s["action"]) < 15:
