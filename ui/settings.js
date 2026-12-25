@@ -110,7 +110,7 @@ const TV=(t,v)=>{const w={};for(const k in v||{})w[k]=v[k];return T(t,w)};
 const MARK={ok:'✓',warn:'!',stop:'✕'};
 function found(b,list){list.forEach(i=>{const r=el('div','find '+i.level),t=el('div');t.append(el('b','',T(i.title)),el('small','',TV(i.text,i.v)));
   if(i.link){const a=el('a','',T('Отвори страницата'));a.href=i.link;a.target='_blank';a.rel='noopener noreferrer';t.append(a)}r.append(el('i','',MARK[i.level]),t);r.querySelector('i').setAttribute('aria-label',T({ok:'Наред',warn:'Внимание',stop:'Проблем'}[i.level]));b.append(r)})}
-let looking=false,looked=false;
+let looking=false,looked=false,searched=false;
 async function look_(){if(looking)return;looking=true;looked=true;if(page==='setup')body();try{await api('/api/setup/look',{})}catch(e){say_(e.message)}looking=false;if(page==='setup')await load()}
 async function go_(p,d){say_('');try{await api(p,d||{});$('#set').close();chat=null;tick()}catch(e){say_(e.message)}}
 function setup(b){const s=conf.setup;if(!s){load();return}const j=s.job,need=s.parts.filter(p=>!p.ok),gb=need.reduce((a,p)=>a+p.gb,0),stop=s.check.some(i=>i.level==='stop'),broken=s.test.some(i=>i.level==='stop');
@@ -118,8 +118,14 @@ function setup(b){const s=conf.setup;if(!s){load();return}const j=s.job,need=s.p
   if(j.error){const e=el('p','err',T(j.error));b.append(e);if(j.link){const a=el('a','',T('Отвори страницата'));a.href=j.link;a.target='_blank';a.rel='noopener noreferrer';e.append(' ',a)}}
   if(!need.length&&!broken&&s.test.length&&!j.error)b.append(el('p','allgood',T('Всичко работи. Можеш да започваш.')));
   if(!looked&&!s.check.length)look_();
+  const q=s.search,miss=need.some(p=>['text','image','video','chat','eyes'].includes(p.id));
+  if(miss&&!searched){searched=true;api('/api/setup/search',{}).then(load,()=>{})}
+  if(miss&&(q.on||!q.done))b.append(el('p','dim',T('Търся модели, които вече имаш на този компютър…')));
+  else if(q.files.length){const c=el('div','row'),t=el('div'),sum=q.files.reduce((a,f)=>a+f.gb,0),say=use=>api('/api/setup/found',{use}).then(load).then(()=>look_(),e=>say_(e.message));
+    t.append(el('b','',T('Вече имаш {g} GB от нужните модели',{g:sum.toFixed(1)})));q.files.forEach(f=>t.append(el('small','',f.gb.toFixed(1)+' GB · '+f.name)));[...new Set(q.files.map(f=>f.path.slice(0,-f.name.length-1)))].forEach(d=>t.append(el('small','where',d)));t.append(el('small','',T('Ще ги чета оттам, без да ги копирам или променям. Ако ги преместиш или изтриеш, ще трябва да се свалят.')));
+    const l=el('div','line');l.append(btn('Ползвай ги',()=>say(true),'main'),btn('Не, свали нови',()=>say(false)));t.append(l);c.append(t);b.append(c)}
   const bar=el('div','line');
-  if(need.length)bar.append(btn(T(s.begun?'Продължи инсталирането ({g} GB)':'Инсталирай всичко ({g} GB)',{g:Math.max(1,gb-s.begun/1e9).toFixed(0)}),()=>{if(stop&&!confirm(T('Има проблем, отбелязан в червено. Да инсталирам ли въпреки това?')))return;go_('/api/setup',{anyway:stop})},'main'));
+  if(need.length)bar.append(btn(T(s.begun?'Продължи инсталирането ({g} GB)':'Инсталирай всичко ({g} GB)',{g:Math.max(1,gb-s.begun/1e9).toFixed(0)}),()=>{if(miss&&(q.on||!q.done))return say_('Още търся модели, които вече имаш. Изчакай малко.');if(q.files.length)return say_('Първо избери дали да ползвам моделите, които вече имаш.');if(stop&&!confirm(T('Има проблем, отбелязан в червено. Да инсталирам ли въпреки това?')))return;go_('/api/setup',{anyway:stop})},'main'));
   else if(broken)bar.append(btn('Поправи',()=>go_('/api/setup/repair'),'main'));
   bar.append(btn('Провери всичко',()=>go_('/api/setup/test'),need.length||broken?'':'main'),btn('Копирай отчета',async()=>{try{const r=await api('/api/setup/report');await navigator.clipboard.writeText(r.text);say_('Отчетът е копиран. Постави го в съобщение.')}catch(e){say_(e.message)}}));b.append(bar);
   b.append(el('h3','',T('Компютърът')));if(looking)b.append(el('p','dim',T('Проверявам компютъра…')));else found(b,s.check);
@@ -127,4 +133,4 @@ function setup(b){const s=conf.setup;if(!s){load();return}const j=s.job,need=s.p
   else s.parts.forEach(p=>{const r=el('div','find '+(p.ok?'ok':'none')),t=el('div');t.append(el('b','',T(p.name)),el('small','',p.ok?T('Готово'):p.gb.toFixed(1)+' GB'));r.append(el('i','',p.ok?'✓':'↓'),t);b.append(r)});
   if(need.length)b.append(el('p','dim',T('Частите се свалят от официалните страници на авторите си и важат техните лицензи. Ако спреш, после продължава от същото място.')));
   const i=inp(conf.settings.comfy_dir,'Например: D:\\ComfyUI_windows_portable');field(b,'Имам вече ComfyUI portable',i,'Папката, в която са python_embeded и ComfyUI. Така не се сваля втори път.');b.append(btn('Запази',()=>send('/api/settings',{comfy_dir:i.value})))}
-setInterval(()=>{if($('#set').open&&page==='setup'&&conf&&conf.setup&&conf.setup.job.on)load()},1500);
+setInterval(()=>{if($('#set').open&&page==='setup'&&conf&&conf.setup&&(conf.setup.job.on||conf.setup.search.on))load()},1500);

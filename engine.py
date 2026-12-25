@@ -1,6 +1,7 @@
 """Everything the program needs to work by itself: finds, installs, starts and stops ComfyUI, the chat engine and the model files."""
 import ctypes, glob, hashlib, http.client, json, os, re, shutil, ssl, subprocess, sys, threading, time, urllib.error, urllib.request, zipfile
 import check
+import finder
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ENG = os.path.join(HERE, "engine")
@@ -52,13 +53,33 @@ def model(folder, *names):
         hit = glob.glob(os.path.join(glob.escape(base), "**", n), recursive=True)
         if hit:
             return os.path.relpath(hit[0], base)
+    for n in names:
+        p = finder.path(n)
+        if p:
+            return os.path.relpath(p, finder.base(p))
     return ""
+
+
+def model_file(folder, *names):
+    """The same as a full path: in our models folder, or where the user already had it."""
+    n = model(folder, *names)
+    p = os.path.join(models_dir(), folder, n)
+    return p if n and os.path.isfile(p) else finder.path(os.path.basename(n)) if n else ""
+
+
+def have(name):
+    """One downloadable model file is here and whole, in any version we can use."""
+    if name.endswith(".gguf"):
+        return any(p and check.sound(p) for p in (os.path.join(HERE, "models", name), finder.path(name)))
+    group = next((g for g in (VIDEO, TEXT, PICTURE, VVAE, AVAE, IVAE, TURBO) if name in g), (name,))
+    folder = {VIDEO: "diffusion_models", PICTURE: "diffusion_models", TEXT: "text_encoders", TURBO: "loras"}.get(group, "vae")
+    return whole(folder, *group)
 
 
 def vision_files():
     d = os.path.join(HERE, "models")
-    a, b = os.path.join(d, "Qwen3VL-8B-Instruct-Q4_K_M.gguf"), os.path.join(d, "mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf")
-    return (a, b) if os.path.isfile(a) and os.path.isfile(b) else None
+    a, b = ((os.path.join(d, n) if os.path.isfile(os.path.join(d, n)) else finder.path(n)) for n in ("Qwen3VL-8B-Instruct-Q4_K_M.gguf", "mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf"))
+    return (a, b) if a and b else None
 
 
 def ollama_vision():
@@ -83,6 +104,9 @@ def start_comfy():
         cmd = [os.path.join(d, "python_embeded", "python.exe"), "-s", os.path.join(d, "ComfyUI", "main.py"), "--windows-standalone-build", "--disable-auto-launch",
                "--listen", "127.0.0.1", "--port", brain.COMFY.rsplit(":", 1)[1], "--disable-all-custom-nodes",
                "--database-url", "sqlite:///" + os.path.join(HERE, "comfy.db").replace("\\", "/")]
+        own_models = finder.write()
+        if own_models:
+            cmd += ["--extra-model-paths-config", own_models]
         ours = [n for n in ("NoiraDEVILNodes", "H3-Optimizations") if os.path.isdir(os.path.join(d, "ComfyUI", "custom_nodes", n))]
         if ours:
             cmd += ["--whitelist-custom-nodes", *ours, "--reserve-vram", "0", "--fast-disk", "--async-offload", "2", "--disable-comfy-compiler", "--disable-cuda-graphs"]
@@ -158,8 +182,8 @@ TURBO = ("minimax_pi_h3_1_5_4step_fl2va_pruned_rank_64_fp16.safetensors",)
 
 def whole(folder, *names):
     """The model is on the disk and its file is not cut short."""
-    n = model(folder, *names)
-    return bool(n) and check.sound(os.path.join(models_dir(), folder, n))
+    p = model_file(folder, *names)
+    return bool(p) and check.sound(p)
 
 
 def parts():
@@ -194,12 +218,12 @@ def parts():
 def missing_files(p):
     if p["ok"]:
         return []
-    return [g for g in p["get"] if g[1].startswith(("zip:", "7z:")) or not check.sound(os.path.join(g[1], os.path.basename(g[0])))]
+    return [g for g in p["get"] if g[1].startswith(("zip:", "7z:")) or not have(os.path.basename(g[0]))]
 
 
 def overview():
     out = [{"id": p["id"], "name": p["name"], "ok": p["ok"], "gb": round(sum(g[2] for g in missing_files(p)), 2)} for p in parts()]
-    return {"parts": out, "hardware": hardware(), "ready": all(p["ok"] for p in out), "job": status(), "check": LAST["check"], "test": LAST["test"], "begun": begun()}
+    return {"parts": out, "hardware": hardware(), "ready": all(p["ok"] for p in out), "job": status(), "check": LAST["check"], "test": LAST["test"], "begun": begun(), "search": finder.STATE}
 
 
 def begun():

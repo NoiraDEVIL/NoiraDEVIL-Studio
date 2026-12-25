@@ -12,7 +12,7 @@ START
 3. The program checks your computer first and says what to fix. Then press Install. The program downloads and sets up everything by itself (about 100 GB). You can stop and go on later.
 4. Add your own character from a picture, or just write what you want.
 
-You never have to open ComfyUI. If you already have ComfyUI portable with the models, give its folder under Settings, Installation.
+You never have to open ComfyUI. If you already have the MiniMax H3 models, the program finds them on your disks and asks if it may use them, so they are not downloaded again.
 
 NEEDS
 Windows 10 or 11, NVIDIA card with 16 GB of video memory (GTX 16, RTX 20 or newer), driver 580 or newer, 32 GB of RAM.

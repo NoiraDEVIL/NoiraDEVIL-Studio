@@ -14,6 +14,7 @@ import cast
 import check
 import engine
 import ext
+import finder
 import loras
 import rules
 import update
@@ -414,6 +415,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(loras.change(a))
             if self.path == "/api/setup":
                 engine.install(bool(a.get("anyway")))
+                return self.send({"ok": True})
+            if self.path == "/api/setup/search":
+                finder.start()
+                return self.send({"ok": True})
+            if self.path == "/api/setup/found":
+                if engine.JOB["on"] or brain.state["rendering"]:
+                    raise ValueError("Изчакай клипа или снимката да стане и пробвай пак.")
+                finder.use(bool(a.get("use")))
                 return self.send({"ok": True})
             if self.path == "/api/setup/look":
                 return self.send({"check": engine.look()})

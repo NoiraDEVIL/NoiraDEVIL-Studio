@@ -1,6 +1,8 @@
 """Settings, skills, outside tools (MCP) and model files of NoiraDEVIL Studio."""
 import glob, io, json, os, queue, re, shutil, subprocess, threading, time, urllib.parse, urllib.request, zipfile
 
+import finder
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS, SKILLS, MODELS = os.path.join(HERE, "settings.json"), os.path.join(HERE, "skills"), os.path.join(HERE, "models")
 ATOMIC = os.path.join(os.environ.get("APPDATA", ""), "Atomic Chat", "data")
@@ -16,7 +18,7 @@ def windows_language():
 
 
 DEFAULT = {"lang": windows_language(), "about": "", "comfy_dir": "", "quality": "fast", "lora": "", "model": "",
-           "gpu_layers": -1, "context": 16384, "thinking": 1024, "temperature": 0.7, "skills_off": [], "servers": {}, "updates": True}
+           "gpu_layers": -1, "context": 16384, "thinking": 1024, "temperature": 0.7, "skills_off": [], "servers": {}, "updates": True, "found": {}}
 
 
 def settings():
@@ -396,7 +398,7 @@ LOAD = {"name": "", "done": 0, "total": 0, "error": "", "on": False, "stop": Fal
 
 def models():
     out = []
-    for p in glob.glob(os.path.join(ATOMIC, "llamacpp", "models", "**", "*.gguf"), recursive=True) + glob.glob(os.path.join(MODELS, "*.gguf")):
+    for p in glob.glob(os.path.join(ATOMIC, "llamacpp", "models", "**", "*.gguf"), recursive=True) + glob.glob(os.path.join(MODELS, "*.gguf")) + [p for p in finder.saved().values() if p.endswith(".gguf") and os.path.isfile(p)]:
         if "mmproj" not in os.path.basename(p).lower():
             out.append({"path": p, "name": os.path.basename(os.path.dirname(p)) if os.path.basename(p) == "model.gguf" else os.path.basename(p)[:-5],
                         "gb": round(os.path.getsize(p) / 1e9, 1), "mine": os.path.dirname(p) == MODELS})

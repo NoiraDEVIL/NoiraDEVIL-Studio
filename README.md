@@ -145,7 +145,7 @@ AMD and Intel cards do not work yet.
 
 The download is about 100 GB, so it can take a few hours. You can stop and go on later. Everything stays in that one folder. Delete the folder and the program is gone.
 
-Already have ComfyUI portable with the MiniMax H3 models? Give its folder under **Settings, Installation**.
+**Already have MiniMax H3 models?** The installer looks for them on your disks first and asks if it may use them. They are read where they are, not copied or changed, and your own ComfyUI is left alone. The file names have to match the official Comfy-Org ones; other versions such as GGUF are not recognised.
 
 **Start with Fast.** Quality mode is built around [NoiraDEVILNodes](https://github.com/NoiraDEVIL/NoiraDEVILNodes), our open-source acceleration for MiniMax H3, and the installer does not add it yet.
 

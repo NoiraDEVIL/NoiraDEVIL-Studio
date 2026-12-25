@@ -145,3 +145,4 @@ input,textarea,select{background:#12040a}.sw{background:#54202d}
 @media(max-height:720px){#grid{height:78px}.cell{height:62px}.hello{margin-top:18px}.idea{padding:4px 0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 #fresh[hidden]{display:none}.notes{white-space:pre-wrap;max-height:9em;overflow:auto}
+.row small.where{display:block;overflow:visible;white-space:normal;overflow-wrap:anywhere;opacity:.7}
