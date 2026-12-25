@@ -1,0 +1,190 @@
+<div align="center">
+
+<img src="ui/logo.png" width="170" alt="NoiraDEVIL Studio logo">
+
+# NoiraDEVIL Studio
+
+**Say what you want. Get pictures, talking clips and short films, made on your own PC.**
+
+No nodes. No subscription. No cloud.
+
+[**Download for Windows**](https://github.com/NoiraDEVIL/NoiraDEVIL-Studio/releases/latest) · [What you can make](#what-you-can-make) · [How it works](#how-it-works) · [Install](#install) · [Support us on YouTube](https://www.youtube.com/@NoiraDEVIL)
+
+<img src="docs/look_sword.jpg" alt="The start screen with Noira and her sword">
+
+</div>
+
+You write one sentence in a chat window. A language model on your own computer thinks up the scene, writes the prompt, picks the camera and the light, and makes the picture or the clip. You never have to open ComfyUI, and you never have to learn how to write prompts.
+
+> *"Make a picture of a tiny knight pushing my teacup."*
+>
+> *"Make a clip where Noira looks at the rain and says she is not going home."*
+>
+> *"Plan and make a film in 4 scenes about two sisters and a stolen pendant."*
+
+## What you can make
+
+### Pictures
+
+Photos, paintings, anime. Made with MiniMax H3 Image from one description each.
+
+<table>
+<tr><td><img src="docs/pic_robot.jpg" alt="An old robot watering tomatoes in a greenhouse"></td><td><img src="docs/pic_knight.jpg" alt="A tiny knight pushing a teacup"></td></tr>
+<tr><td><img src="docs/pic_fox.jpg" alt="A red fox in the snow at night"></td><td><img src="docs/pic_lighthouse.jpg" alt="An oil painting of a lighthouse in a storm"></td></tr>
+<tr><td><img src="docs/pic_cat.jpg" alt="A cat astronaut looking at Saturn"></td><td><img src="docs/pic_otter.jpg" alt="An otter samurai in an autumn river"></td></tr>
+</table>
+
+### The same character, every time
+
+Add your own invented character from a picture and give them a name and a voice. After that the name is enough. This is Noira, as a photo and as anime:
+
+<table>
+<tr><td><img src="docs/pic_rooftop.jpg" alt="Noira with her sword on a rooftop"></td><td><img src="docs/pic_noodles.jpg" alt="Anime Noira in a noodle bar"></td></tr>
+</table>
+
+### Clips with speech
+
+Clips with voices, sound and camera moves, from 5 to 10 seconds each. Start from words, from a character or from any picture you made.
+
+<table>
+<tr><td><img src="docs/clip_stairs.gif" alt="A clip of Noira on the stairs, looking at the rain"></td><td><img src="docs/clip_anime.gif" alt="An anime clip of Noira under a street lamp"></td></tr>
+</table>
+
+*The previews here are silent and small. The real clips have sound.*
+
+### Films
+
+Ask for a film and the program first writes a story with a wish, an obstacle and an answer. Then it makes the scenes one after another, lets them continue from each other, and joins them into one video.
+
+### Shorts, TikToks and Reels
+
+It invents the joke, films it upright and gives you the title and the caption too.
+
+## Nine interfaces
+
+One menu at the top changes the whole program. Pick the one that fits your mood. **Sword** is the first one you see, at the top of this page. Here are the other eight:
+
+<table>
+<tr><td width="50%"><img src="docs/look_game.jpg" alt="The Game look"><br><b>Game</b><br>Like the menu of an action game.</td><td width="50%"><img src="docs/look_manga.jpg" alt="The Manga look"><br><b>Manga</b><br>Panels, a speech bubble and ink.</td></tr>
+<tr><td width="50%"><img src="docs/look_cinema.jpg" alt="The Cinema look"><br><b>Cinema</b><br>Dark and quiet, with your films in front.</td><td width="50%"><img src="docs/look_casino.jpg" alt="The Casino look"><br><b>Casino</b><br>Your ideas are dealt as cards.</td></tr>
+<tr><td width="50%"><img src="docs/look_tape.jpg" alt="The Tape look"><br><b>Tape</b><br>An old TV with a blue menu.</td><td width="50%"><img src="docs/look_anime.jpg" alt="The Anime look"><br><b>Anime</b><br>Noira under a red moon.</td></tr>
+<tr><td width="50%"><img src="docs/look_script.jpg" alt="The Script look"><br><b>Script</b><br>You type on the page, the screen is beside it.</td><td width="50%"><img src="docs/look_classic.jpg" alt="The Classic look"><br><b>Classic</b><br>A simple chat with everything in reach.</td></tr>
+</table>
+
+## What is inside
+
+- **A chat that does the work.** It makes, checks and repairs. Send it a picture and it can see it.
+- **Fast or Quality.** Fast makes a clip in 4 steps. Quality uses 50.
+- **Your LoRAs.** Pick one, write its trigger words once, and they go into every prompt by themselves.
+- **Your rules.** Tell it things like "always night" or forbid words you are tired of. It works from the next message.
+- **Skills and tools.** Add your own skills, or connect MCP servers.
+- **English, Bulgarian and Russian.**
+- **Private.** Chats, pictures and characters stay on your computer.
+- **Updates with one button.** If a new version does not start, the old one comes back by itself.
+
+## How it works
+
+```mermaid
+flowchart LR
+    You["You write one sentence"] --> Chat["Chat model<br>invents the scene"]
+    Chat --> Rules["The program<br>your rules, characters, LoRA,<br>official H3 prompt format"]
+    Rules --> Comfy["ComfyUI<br>runs hidden in the background"]
+    Comfy --> Out["Picture or clip<br>with sound"]
+    Out --> Eye["Vision model<br>looks for mistakes"]
+    Eye --> Chat
+```
+
+1. **You write what you want**, in your own words and your own language.
+2. **The chat model decides what happens.** Place, time, action, light, camera and what is said. It does not write the final prompt by hand. It fills in a form.
+3. **The program builds the prompt.** It checks the form against your rules, sends it back if something is wrong, adds your characters, their pictures and voices and your LoRA trigger, and writes it all in the official MiniMax H3 format.
+4. **ComfyUI makes it.** The program starts it by itself, gives it the finished workflow and shows the progress.
+5. **It can look at the result.** Ask it to check a picture or a clip, and a vision model looks for things like extra fingers or a wrong face.
+
+The chat model and the video model do not fit on one 16 GB card together, so the program moves them in and out by itself. That is why it sometimes thinks for a moment between chatting and rendering.
+
+For a film, the plan is saved first: story, characters, places and what is true at the end of each scene. The next scene can start from the last moment of the one before it, and FFmpeg joins them at the end.
+
+### What it uses
+
+| Part | What it does | Download |
+|---|---|---|
+| [ComfyUI](https://github.com/Comfy-Org/ComfyUI) 0.50.0 | Runs the picture and video models | 2 GB |
+| [MiniMax H3](https://huggingface.co/MiniMaxAI) | Clips with speech and sound | 27 GB |
+| MiniMax H3 Image | Pictures | 22 GB |
+| H3 text encoder | Understands the descriptions | 27 GB |
+| [pi-H3](https://huggingface.co/Lakonik/pi-H3) turbo LoRA | Clips in 4 steps instead of 50 (Fast) | 0.6 GB |
+| [Muse-Glimmer 1.5 30B](https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF) | The chat model that does the thinking | 16 GB |
+| [Qwen3-VL 8B](https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF) | Sees pictures and checks clips | 6 GB |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | Runs the chat and vision models | 0.8 GB |
+| [FFmpeg](https://ffmpeg.org) | Cuts and joins clips | 0.1 GB |
+| [NoiraDEVILNodes](https://github.com/NoiraDEVIL/NoiraDEVILNodes) | Our acceleration for Quality mode, optional | separate |
+
+You can switch to another chat model under **Settings, Model**. Any GGUF model that can use tools should work.
+
+The program itself is small: Python without extra packages, a web page for the interface and a window of its own. It listens only on your own computer. It goes online to download the parts above, to ask GitHub for a new version (you can switch that off), and for outside tools that you add yourself.
+
+## What you need
+
+| | |
+|---|---|
+| Windows | 10 or 11, 64-bit |
+| Video card | NVIDIA with 16 GB of video memory, driver 580 or newer |
+| Memory | 32 GB of RAM |
+| Disk | About 130 GB free, an SSD if possible |
+
+AMD and Intel cards do not work yet.
+
+## Install
+
+1. Download `NoiraDEVIL-Studio-….zip` from the [latest release](https://github.com/NoiraDEVIL/NoiraDEVIL-Studio/releases/latest).
+2. Right-click it, choose **Extract All**, and use a short path such as `D:\NoiraDEVIL Studio`. Not Program Files and not OneDrive.
+3. Open **NoiraDEVIL Studio.exe**. Windows may warn you, because the program is new and has no paid signature: **More info**, then **Run anyway**.
+4. Press **Install**. The program checks your PC, tells you what to fix, and then downloads everything it needs.
+
+<img src="docs/install.jpg" alt="The installer: the sword fills up while the models download">
+
+The download is about 100 GB, so it can take a few hours. You can stop and go on later. Everything stays in that one folder. Delete the folder and the program is gone.
+
+Already have ComfyUI portable with the MiniMax H3 models? Give its folder under **Settings, Installation**.
+
+**Start with Fast.** Quality mode is built around [NoiraDEVILNodes](https://github.com/NoiraDEVIL/NoiraDEVILNodes), our open-source acceleration for MiniMax H3, and the installer does not add it yet.
+
+## Something does not work?
+
+This is the first public version, so something may break on your PC. Open **Settings, Installation**, press **Check everything**, then **Repair**. If that does not help, press **Copy the report** and [open an issue](https://github.com/NoiraDEVIL/NoiraDEVIL-Studio/issues). The report holds no chats and not your Windows user name.
+
+## Support us
+
+The program is free. If you like it, the best way to help is our YouTube channel, where the music videos and films with Noira live:
+
+<div align="center">
+
+### [▶ youtube.com/@NoiraDEVIL](https://www.youtube.com/@NoiraDEVIL)
+
+**Subscribe, watch, leave a comment.** And give this page a star so more people find it.
+
+</div>
+
+Made something you love with the studio? Show us in the comments on the channel.
+
+## Fair play
+
+Characters must be invented and adults. Nudity, sex and minors are blocked. Do not use it to fake real people.
+
+## Build it yourself
+
+The program is plain Python with no packages to install, plus a small window in C#. With Python 3.11 or newer, run `start.pyw`. To build the window, get [Microsoft.Web.WebView2](https://www.nuget.org/packages/Microsoft.Web.WebView2) 1.0.4443.33, unpack it and run `python shell/build.py <that folder>`. `python pack.py` makes the release zip.
+
+## Licence and thanks
+
+The code is under the [GNU GPL 3.0](LICENSE.txt). The ND logo, the signature, Noira and the character art belong to their creators and are not part of that licence.
+
+The winged sister in some of the interface art is a character of **@Skyepilled**.
+
+Thanks to everyone behind the projects in [What it uses](#what-it-uses). The programs and models that the installer downloads have their own licences. MiniMax H3 uses the MiniMax H3 Community License: read it before commercial use.
+
+<div align="center">
+
+**NoiraDEVIL**
+
+</div>

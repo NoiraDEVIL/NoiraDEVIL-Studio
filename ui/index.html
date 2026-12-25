@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="bg"><head><meta charset="utf-8"><title>NoiraDEVIL Studio</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="/ui/icon.ico"><link rel="stylesheet" href="/ui/style.css"><link rel="stylesheet" href="/ui/looks.css"></head>
+<body class="home">
+<main id="talk">
+  <header id="top"><button id="new" data-t="Нов разговор"></button><button id="menu" data-t="Разговори"></button><button id="arch" data-t="Архив"></button><select id="look" data-l="Облик"></select><select id="tongue" data-l="Език"><option value="en">English</option><option value="bg">Български</option><option value="ru">Русский</option></select><button id="fresh" class="main" hidden data-t="Нова версия"></button><button id="gear" data-t="Настройки"></button></header>
+  <div id="log" aria-live="polite"></div>
+  <form id="form">
+    <div id="files"></div>
+    <textarea id="text" rows="1" data-l="Кажи какво да направим…"></textarea>
+    <div id="bar">
+      <button type="button" id="attach" data-t="Добави снимка"></button>
+      <div id="mode" role="group" data-l="Клиповете да са"><button type="button" data-q="fast" data-t="Бързо"></button><button type="button" data-q="best" data-t="Качество"></button><span></span></div>
+      <select id="lora" data-l="LoRA"></select>
+      <button id="send" class="main" data-t="Прати"></button>
+      <button type="button" id="stop" hidden data-t="Спри"></button>
+    </div>
+    <div id="trig" hidden>
+      <input id="trigger" type="text" autocomplete="off" spellcheck="false" data-l="Тригер думи на тази LoRA">
+      <label><span data-t="Сила"></span><input id="power" type="number" min="0" max="2" step="0.05"></label>
+      <select id="lorause" data-l="За какво е"></select><select id="lorastyle" data-l="Вид на картината"></select>
+      <small id="lorasay"></small>
+    </div>
+    <input type="file" id="pickl" accept=".safetensors" hidden>
+    <input type="file" id="pick" accept="image/*" multiple hidden>
+  </form>
+  <div id="drop" hidden data-t="Пусни снимката тук"></div>
+</main>
+<section id="stage">
+  <header><img id="sign" src="/ui/signature.png" alt="NoiraDEVIL"><div id="lamps"><div class="lamp" id="lamp-model"><i></i><span></span></div><div class="lamp" id="lamp-comfy"><i></i><span></span></div></div></header>
+  <div id="screen"></div>
+  <h1 id="name"></h1>
+  <button id="back" data-t="Назад"></button>
+  <div id="blade"><img src="/ui/blade.webp" alt=""><img src="/ui/blade.webp" alt=""></div><p id="busy" role="status"></p>
+  <div id="acts"></div>
+  <div id="now"></div>
+  <div id="strip"><div id="tabs" role="tablist"><button data-k="image" class="on" data-t="Снимки"></button><button data-k="video" data-t="Клипове"></button><button data-k="film" data-t="Филми"></button><button id="join" class="main" hidden data-t="Сглоби филм"></button><button id="folder" data-t="Отвори папката"></button></div><div id="grid"></div></div>
+</section>
+<dialog id="side"><input id="find" type="search" data-l="Търси в разговорите"><div id="chats" data-l="Разговори"></div></dialog>
+<dialog id="set"><div id="setin"><nav id="setnav"><h2 data-t="Настройки"></h2><button data-p="general" data-t="Общи"></button><button data-p="rules_" data-t="Правила"></button><button data-p="cast_" data-t="Герои"></button><button data-p="model" data-t="Модел"></button><button data-p="skills" data-t="Умения"></button><button data-p="tools" data-t="Инструменти"></button><button data-p="setup" data-t="Инсталиране"></button><button id="setclose" class="main" data-t="Затвори"></button></nav><section><p id="setmsg" role="status" hidden></p><div id="setbody"></div></section></div></dialog>
+<script src="/ui/ru.js"></script><script src="/ui/lang.js"></script><script src="/ui/app.js"></script><script src="/ui/settings.js"></script>
+</body></html>

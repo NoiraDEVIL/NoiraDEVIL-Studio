@@ -1,0 +1,22 @@
+__pycache__/
+*.pyc
+*.log
+*.old
+*.new
+/NoiraDEVIL Studio.exe
+/package/
+/engine/
+/models/
+/chats/
+/characters/
+/films/
+/pictures/
+/thumbs/
+/skills/
+/window/
+/old_version/
+/settings.json
+/jobs.json
+/rules.json
+/loras.json
+/update.json

@@ -1,0 +1,284 @@
+"""Runs the local chat model only while it is needed and hands the video card to ComfyUI when a job waits.
+Atomic Chat talks to http://127.0.0.1:8190/v1 as to any OpenAI-compatible provider."""
+import ctypes, http.client, json, os, subprocess, sys, threading, time, urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DATA = os.path.join(os.environ.get("APPDATA", ""), "Atomic Chat", "data")
+NAME = "noira-agent"
+PORT, INNER = int(os.environ.get("STUDIO_BRAIN_PORT", "8190")), int(os.environ.get("STUDIO_BRAIN_PORT", "8190")) + 1
+COMFY = "http://127.0.0.1:" + os.environ.get("STUDIO_COMFY_PORT", "8188")
+QUIET = 12  # seconds without a request before the card may be taken from the model
+LOCK = threading.RLock()
+state = {"proc": None, "active": 0, "last": 0.0, "rendering": False, "ready": False}
+
+
+CONFIG = {"model": "", "gpu_layers": -1, "context": 16384, "thinking": 1024, "temperature": 0.7}
+
+
+def _job():
+    """A Windows job object: everything tied to it closes together with this program, even after a crash."""
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateJobObjectW.restype = ctypes.c_void_p
+    k.SetInformationJobObject.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
+    k.AssignProcessToJobObject.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    h, info = k.CreateJobObjectW(None, None), (ctypes.c_byte * 144)()
+    ctypes.c_uint32.from_buffer(info, 16).value = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    k.SetInformationJobObject(h, 9, info, 144)
+    return k, h
+
+
+KERNEL, JOB = _job()
+
+
+def tie(proc):
+    KERNEL.AssignProcessToJobObject(JOB, int(proc._handle))
+
+
+def log(*a):
+    print(*a, file=sys.stderr, flush=True)
+
+
+def comfy_busy():
+    try:
+        with urllib.request.urlopen(COMFY + "/queue", timeout=4) as r:
+            q = json.loads(r.read())
+        return bool(q["queue_running"] or q["queue_pending"])
+    except (OSError, ValueError):
+        return False
+
+
+def comfy_alive():
+    try:
+        urllib.request.urlopen(COMFY + "/queue", timeout=3).read()
+        return True
+    except OSError:
+        return False
+
+
+def running():
+    p = state["proc"]
+    return p is not None and p.poll() is None
+
+
+def foreign_model():
+    """Another chat model on the card: a llama-server that is neither ours nor Ollama's (that one works on the processor)."""
+    mine = state["proc"].pid if running() else 0
+    eyes = state.get("eyes") or 0
+    ps = ("Get-CimInstance Win32_Process -Filter \"Name='llama-server.exe'\" | Where-Object { $_.ProcessId -ne %d -and $_.ProcessId -ne %d -and "
+          "$_.ExecutablePath -notlike '*\\Ollama\\*' } | Measure-Object | ForEach-Object Count" % (mine, eyes))
+    r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, stdin=subprocess.DEVNULL, creationflags=0x08000000)
+    return r.stdout.strip() not in ("", "0")
+
+
+def stop_model():
+    with LOCK:
+        if running():
+            state["proc"].terminate()
+            try:
+                state["proc"].wait(15)
+            except subprocess.TimeoutExpired:
+                state["proc"].kill()
+        state["proc"] = None
+        state["ready"] = False
+
+
+def take_card():
+    """Called before a render. True when the card is free for ComfyUI."""
+    with LOCK:
+        if running():
+            if state["active"] or time.time() - state["last"] < QUIET:
+                return False
+            stop_model()
+            time.sleep(2)
+        state["rendering"] = True
+    if foreign_model():
+        state["rendering"] = False
+        return False
+    return True
+
+
+def start_model():
+    with LOCK:
+        if running():
+            return
+        try:
+            urllib.request.urlopen(urllib.request.Request(COMFY + "/free", data=b'{"unload_models": true, "free_memory": true}',
+                                                          headers={"Content-Type": "application/json"}), timeout=5).read()
+            time.sleep(3)
+        except OSError:
+            pass
+        import engine
+        exe = engine.llama()
+        if not exe or not os.path.isfile(CONFIG["model"]):
+            raise RuntimeError("Чат моделът не е инсталиран. Отвори Настройки, Инсталиране.")
+        out = open(os.path.join(HERE, "model.log"), "w")
+        state["proc"] = subprocess.Popen([exe, "--no-webui", "--jinja", "-m", CONFIG["model"], "--host", "127.0.0.1", "--port", str(INNER),
+                                          *(["--fit", "off", "-ngl", str(CONFIG["gpu_layers"])] if CONFIG["gpu_layers"] >= 0 else []),
+                                          "-c", str(CONFIG["context"]), "-np", "1", "--reasoning-budget", str(CONFIG["thinking"])],
+                                         stdin=subprocess.DEVNULL, stdout=out, stderr=out, creationflags=0x08000000)
+        tie(state["proc"])
+    for _ in range(180):
+        if not running():
+            raise RuntimeError("the model stopped while loading, see model.log")
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{INNER}/health", timeout=2) as r:
+                if r.status == 200:
+                    state["ready"] = True
+                    return
+        except OSError:
+            pass
+        time.sleep(1)
+    raise RuntimeError("the model did not load in 3 minutes")
+
+
+def card_taken():
+    return not running() and (state["rendering"] or comfy_busy())
+
+
+def generate(messages, tools, on_delta, cancelled, waiting):
+    """One answer of the model. Streams through on_delta(kind, text) and returns the finished message."""
+    while True:
+        with LOCK:
+            if not card_taken():
+                state["active"] += 1
+                break
+        if cancelled():
+            return None
+        waiting()
+        time.sleep(1.5)
+    c = None
+    try:
+        start_model()
+        body = json.dumps({"model": NAME, "messages": messages, "tools": tools, "stream": True, "max_tokens": 3000, "temperature": CONFIG["temperature"]}).encode()
+        c = http.client.HTTPConnection("127.0.0.1", INNER, timeout=600)
+        c.request("POST", "/v1/chat/completions", body, {"Content-Type": "application/json"})
+        r = c.getresponse()
+        if r.status != 200:
+            raise RuntimeError(r.read().decode(errors="replace")[:300])
+        text, calls = "", {}
+        for line in r:
+            if cancelled():
+                break
+            line = line.decode("utf-8", "replace").strip()
+            if not line.startswith("data: {"):
+                continue
+            d = (json.loads(line[6:]).get("choices") or [{}])[0].get("delta") or {}
+            if d.get("reasoning_content"):
+                on_delta("think", d["reasoning_content"])
+            if d.get("content"):
+                text += d["content"]
+                on_delta("text", d["content"])
+            for t in d.get("tool_calls") or []:
+                x = calls.setdefault(t.get("index", 0), {"id": "", "type": "function", "function": {"name": "", "arguments": ""}})
+                x["id"] = t.get("id") or x["id"]
+                f = t.get("function") or {}
+                x["function"]["name"] += f.get("name") or ""
+                x["function"]["arguments"] += f.get("arguments") or ""
+                on_delta("tool", x["function"]["name"])
+        m = {"role": "assistant", "content": text}
+        if calls and not cancelled():
+            m["tool_calls"] = [calls[k] for k in sorted(calls)]
+            for i, x in enumerate(m["tool_calls"]):
+                x["id"] = x["id"] or f"call_{int(time.time())}_{i}"
+        return m
+    finally:
+        if c:
+            c.close()
+        with LOCK:
+            state["active"] -= 1
+            state["last"] = time.time()
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):
+        pass
+
+    def allowed(self):
+        # only programs on this computer, never a web page open in a browser
+        host = (self.headers.get("Host") or "").split(":")[0]
+        origin = self.headers.get("Origin") or ""
+        return host in ("127.0.0.1", "localhost") and (not origin or "://localhost" in origin or "://127.0.0.1" in origin or origin.startswith("tauri://") or "://tauri.localhost" in origin)
+
+    def reply(self, obj, code=200):
+        data = json.dumps(obj, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if not self.allowed():
+            return self.reply({"error": "not allowed"}, 403)
+        if self.path.rstrip("/").endswith("/models"):
+            return self.reply({"object": "list", "data": [{"id": NAME, "object": "model", "created": 0, "owned_by": "local"}]})
+        self.reply({"status": "ok"})
+
+    def say(self, text, stream):
+        base = {"id": "noira", "created": int(time.time()), "model": NAME}
+        if not stream:
+            return self.reply({**base, "object": "chat.completion", "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": text}}]})
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        for delta, end in (({"role": "assistant", "content": text}, None), ({}, "stop")):
+            self.wfile.write(("data: " + json.dumps({**base, "object": "chat.completion.chunk", "choices": [{"index": 0, "delta": delta, "finish_reason": end}]}, ensure_ascii=False) + "\n\n").encode())
+        self.wfile.write(b"data: [DONE]\n\n")
+        self.close_connection = True
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if not self.allowed():
+            return self.reply({"error": "not allowed"}, 403)
+        try:
+            req = json.loads(body)
+        except ValueError:
+            return self.reply({"error": "bad json"}, 400)
+        if not self.path.endswith("/chat/completions"):
+            return self.reply({"error": "not supported"}, 404)
+        stream = bool(req.get("stream"))
+        if not running() and (state["rendering"] or comfy_busy()):
+            return self.say("🎬 В момента ComfyUI прави задачите и видеокартата е заета. Пиши ми пак след малко и ще продължа.", stream)
+        with LOCK:
+            state["active"] += 1
+        try:
+            start_model()
+            c = http.client.HTTPConnection("127.0.0.1", INNER, timeout=900)
+            c.request("POST", "/v1/chat/completions", body, {"Content-Type": "application/json"})
+            r = c.getresponse()
+            self.send_response(r.status)
+            self.send_header("Content-Type", r.getheader("Content-Type") or "application/json")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            while chunk := r.read1(65536):
+                self.wfile.write(chunk)
+                self.wfile.flush()
+            self.close_connection = True
+        except (ConnectionError, TimeoutError) as e:
+            log("client or model closed:", e)
+            self.close_connection = True
+        except RuntimeError as e:
+            self.say(f"Моделът не можа да се зареди: {e}", stream)
+        finally:
+            with LOCK:
+                state["active"] -= 1
+                state["last"] = time.time()
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = False
+
+
+def serve():
+    """True when this copy of the program owns the port, so only one copy ever runs jobs."""
+    try:
+        s = Server(("127.0.0.1", PORT), Handler)
+    except OSError:
+        return False
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    return True
