@@ -1,5 +1,5 @@
 """Everything the program needs to work by itself: finds, installs, starts and stops ComfyUI, the chat engine and the model files."""
-import ctypes, glob, hashlib, json, os, re, shutil, ssl, subprocess, sys, threading, time, urllib.error, urllib.request, zipfile
+import ctypes, glob, hashlib, http.client, json, os, re, shutil, ssl, subprocess, sys, threading, time, urllib.error, urllib.request, zipfile
 import check
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -235,7 +235,7 @@ def status():
     """How far the whole installation is: percent, GB, speed and the time that is left."""
     out = {k: JOB[k] for k in ("on", "part", "file", "error", "link", "step")}
     here = 0.0
-    if JOB["total"] and JOB["step"] == "download":
+    if JOB["total"] and JOB["step"] in ("download", "retry"):
         here = JOB["size"] * min(1, JOB["done"] / JOB["total"])
     elif JOB["step"] in ("check", "unpack"):
         here = JOB["size"]
@@ -290,30 +290,51 @@ class Trouble(RuntimeError):
         self.link = link
 
 
+def pause(seconds):
+    """Waits before the next attempt. The screen says so, and Stop works."""
+    JOB.update(step="retry")
+    for _ in range(min(30, seconds)):
+        if JOB["stop"]:
+            raise Trouble("Свалянето е спряно.")
+        time.sleep(1)
+
+
+QUIET, WATCH, SLOW, TRIES = 30, 45, 50_000, 40  # seconds without a byte, seconds to measure, bytes a second that are too few, attempts
+
+
+class Asleep(ConnectionError):
+    """The connection is open but almost nothing comes through."""
+
+
 def fetch(url, to, again=True):
     """Downloads one file. Goes on from where it stopped, and checks size and SHA-256."""
     os.makedirs(os.path.dirname(to), exist_ok=True)
-    part, tries = to + ".part", 0
+    part, tries, slow = to + ".part", 0, 0
     JOB.update(file=os.path.basename(to), done=0, total=0, step="download")
     note("download", os.path.basename(to))
     while True:
         have = os.path.getsize(part) if os.path.exists(part) else 0
         h = {"User-Agent": "NoiraDEVIL-Studio", **({"Range": f"bytes={have}-"} if have else {})}
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=60) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=QUIET) as r:
                 if have and r.status != 206:
                     have = 0
                 total = have + int(r.headers.get("Content-Length") or 0)
-                JOB.update(done=have, total=total)
+                JOB.update(done=have, total=total, step="download")
                 if total - have + 3e9 > shutil.disk_usage(os.path.dirname(to)).free:
                     raise Trouble("Няма достатъчно място на диска.")
+                since, mark = time.time(), have
                 with open(part, "ab" if have else "wb") as f:
-                    while b := r.read(1 << 20):
+                    while b := r.read1(1 << 17):  # what has come, without waiting for a full block
                         if JOB["stop"]:
                             raise Trouble("Свалянето е спряно.")
                         f.write(b)
                         JOB["done"] += len(b)
-                        tries = 0
+                        if time.time() - since >= WATCH:
+                            if JOB["done"] - mark < SLOW * WATCH and slow < 4:  # a really slow line is accepted after four attempts
+                                slow += 1
+                                raise Asleep(f"only {JOB['done'] - mark} bytes in {WATCH} s")
+                            since, mark, tries = time.time(), JOB["done"], 0
             if JOB["done"] < total:
                 raise ConnectionError("cut")
             break
@@ -321,23 +342,20 @@ def fetch(url, to, again=True):
             if e.code == 416 and have:
                 break
             note("refused", os.path.basename(to), e.code)
-            if e.code in (429, 500, 502, 503, 504) and tries < 8 and not JOB["stop"]:
+            if e.code in (408, 429, 500, 502, 503, 504) and tries < TRIES:
                 tries += 1
-                time.sleep(min(60, 5 * tries))
+                pause(5 * tries)
                 continue
             raise Trouble("Сървърът отказа един от файловете. Натисни пак след малко.")
-        except OSError as e:
+        except (OSError, http.client.HTTPException) as e:
             bad = disk_error(e)
-            note("trouble", type(e).__name__, e)
+            note("trouble", type(e).__name__, e, f"at {JOB['done'] / 1e9:.2f} GB")
             if bad:
                 raise Trouble(*bad)
             tries += 1
-            for _ in range(min(30, 3 * tries)):
-                if JOB["stop"]:
-                    raise Trouble("Свалянето е спряно.")
-                time.sleep(1)
-            if tries > 8:
+            if tries > TRIES:
                 raise Trouble("Интернет връзката прекъсна. Натисни пак и ще продължа от същото място.")
+            pause(3 * tries)
     want = HASH.get(os.path.basename(url)) or expected_hash(url)
     if want:
         JOB.update(step="check")

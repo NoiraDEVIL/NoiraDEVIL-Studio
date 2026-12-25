@@ -81,14 +81,14 @@ async function tick(){
   const run=!!(t&&t.running);$('#stop').hidden=!run;$('#send').hidden=run;wasRunning=run}
 function blade(g){const b=document.body,n=g?g[0]:0,m=g?g[1]:0;b.classList.toggle('busy',!!g);b.style.setProperty('--done',m?Math.min(1,(n+.35)/m):.03);$('#busy').textContent=!g?'':!m?T('Подготвям сцената…'):n<m?T('Стъпка {a} от {b}',{a:n+1,b:m}):T('Довършвам картината и звука…')}
 let inst=null;
-const STEP={look:'Проверявам компютъра…',download:'Свалям: {p}',check:'Проверявам файла: {p}',unpack:'Разархивирам: {p}',packages:'Поправям Python пакетите',test:'Изпробвам: {p}','':'Подготвям'};
+const STEP={look:'Проверявам компютъра…',download:'Свалям: {p}',retry:'Връзката прекъсна. Свързвам се пак…',check:'Проверявам файла: {p}',unpack:'Разархивирам: {p}',packages:'Поправям Python пакетите',test:'Изпробвам: {p}','':'Подготвям'};
 function clock(n){const m=Math.max(1,Math.round(n/60)),h=Math.floor(m/60);return h?T('около {h} ч {m} мин',{h,m:m%60}):T('около {m} мин',{m})}
 function installing(s){const was=!!inst;inst=s||null;const b=document.body;
   if(s){if(!was){chat=null;live=null;b.dataset.look='sword';b.classList.add('setup');draw(null)}else fillInst()}
   else if(was){document.title='NoiraDEVIL Studio';b.classList.remove('setup','busy');b.style.removeProperty('--done');setLook(look);draw(null);openSet('setup')}}
 function fillInst(){const s=inst,h=$('.inst');if(!s||!h)return;const b=document.body;b.classList.add('busy');b.style.setProperty('--done',Math.max(.02,s.percent/100));
   h.querySelector('.pct').textContent=s.percent+'%';h.querySelector('.what').textContent=T(STEP[s.step]??STEP[''],{p:T(s.part||'')});
-  const m=[];if(s.all)m.push(T('{a} от {b} GB',{a:s.got.toFixed(1),b:s.all.toFixed(1)}));if(s.speed)m.push(s.speed.toFixed(0)+' MB/s');if(s.left)m.push(T('остава')+' '+clock(s.left));
+  const m=[];if(s.all)m.push(T('{a} от {b} GB',{a:s.got.toFixed(1),b:s.all.toFixed(1)}));if(s.speed)m.push(s.speed.toFixed(s.speed<10?1:0)+' MB/s');if(s.left)m.push(T('остава')+' '+clock(s.left));
   h.querySelector('.more').textContent=m.join(' · ');document.title=s.percent+'% · NoiraDEVIL Studio'}
 function lamp(q,c,t){const l=$(q);l.className='lamp '+c;l.querySelector('span').textContent=T(t)}
 function question(q){const b=el('div','ask'),r=el('div','line'),go=(ok,always)=>()=>{b.remove();api('/api/answer',{id:chat,ask:q.id,ok,always})};b.append(el('b','',T('Моделът иска да използва ')+q.name.replace('__',': ')),el('pre','',q.args));if(q.name==='add_character')b.append(tl('p','','Разреши само ако героят е измислен и пълнолетен.'));[['Разреши',true,false,'main'],...(q.name==='add_character'?[]:[['Винаги разрешавай',true,true]]),['Не',false,false]].forEach(([t,o,a,c])=>{const x=tl('button',c||'',t);x.onclick=go(o,a);r.append(x)});b.append(r);return b}
