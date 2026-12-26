@@ -12,6 +12,8 @@ START
 3. The program checks your computer first and says what to fix. Then press Install. The program downloads and sets up everything by itself (about 100 GB). You can stop and go on later.
 4. Add your own character from a picture, or just write what you want.
 
+"Effects" in the menu opens a new conversation with titles, fire, lightning, embers, 3D objects, charts and credits that are drawn with code, without generating.
+
 You never have to open ComfyUI. If you already have the MiniMax H3 models, the program finds them on your disks and asks if it may use them, so they are not downloaded again.
 
 NEEDS
@@ -21,7 +23,7 @@ IF SOMETHING FAILS
 Settings, Installation, "Check everything" tests every part, and "Repair" fixes what is broken. "Copy the report" makes a text you can send for help. It holds no chats and not your Windows user name.
 
 GOOD TO KNOW
-- Everything runs on your computer. Chats, pictures and characters are not sent anywhere. The program only asks GitHub if there is a new version. You can switch that off under Settings, General. Outside tools (MCP) that you add yourself may use the internet.
+- Everything runs on your computer. Chats, pictures and characters are not sent anywhere. The program only asks GitHub if there is a new version. You can switch that off under Settings, General. If you switch on Internet search there, the names it looks up go to Wikipedia, Wikidata, Fandom and AniList. Outside tools (MCP) that you add yourself may use the internet.
 - The downloaded models and programs belong to their authors and have their own licences. MiniMax H3 uses the MiniMax H3 Community License: read it before commercial use.
 - Characters must be invented and adults.
 - The program is free software under the GNU GPL 3.0, see LICENSE.txt. The ND logo, the signature and the character art are not part of that licence.

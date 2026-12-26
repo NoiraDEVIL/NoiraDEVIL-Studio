@@ -146,3 +146,11 @@ input,textarea,select{background:#12040a}.sw{background:#54202d}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 #fresh[hidden]{display:none}.notes{white-space:pre-wrap;max-height:9em;overflow:auto}
 .row small.where{display:block;overflow:visible;white-space:normal;overflow-wrap:anywhere;opacity:.7}
+
+.tune{display:inline-block;padding:10px 34px 10px 12px;border:1px solid var(--line,#5a2030);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.msg .tune{display:table;padding-right:12px;margin-bottom:8px}
+
+.pics.found .shot{position:relative}.pics.found .no{position:absolute;left:8px;top:8px;min-width:26px;padding:3px 7px;border-radius:4px;background:#000c;color:#fff;font-size:15px;text-align:center}
+#mode i{width:1px;align-self:stretch;background:currentColor;opacity:.35}
+.fxgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:18px 14px;margin-top:16px;max-width:1000px}
+.fxgrid button{all:unset;cursor:pointer;display:block;align-self:start}.fxgrid img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;outline:2px solid #4a343b;transition:outline-color .15s}.fxgrid b{display:block;margin:8px 0 2px;font-size:15px}.fxgrid span{display:block;opacity:.72;font-size:13px;line-height:1.35}
+.fxgrid button:is(:hover,:focus-visible) img{outline:3px solid #d60e2c}

@@ -1,0 +1,123 @@
+/// ND Card. Rolling end credits, a bar chart, or lines that come in one after another, on black.
+namespace bloodshot.nd_card
+
+priv const FACE: u8 = 16u8
+priv const ROWS: u64 = 8
+
+priv struct Look { kind: str, title: str, lines: Vec<str>, values: Vec<f32>, red: f32, green: f32, blue: f32, len_ms: u64 }
+
+priv fn controls(mut p: bloodshot.FilmParams) -> Look fails { bloodshot.Error } {
+    let kind = p.text(bloodshot.TextParam { name: "kind", initial: "credits", min_bytes: 1, max_bytes: 20, help: "credits, chart or lines" })?
+    let title = p.text(bloodshot.TextParam { name: "title", initial: "MY FILM", max_bytes: 120, help: "Heading, may be empty" })?
+    let lines: Vec<str> = []
+    let values: Vec<f32> = []
+    for i in 0..ROWS {
+        let line = p.text(bloodshot.TextParam { name: "line${i + 1}", initial: "", max_bytes: 160, help: "One row" })?
+        let value = p.float(bloodshot.FloatParam { name: "value${i + 1}", initial: 0.0, min: 0.0, max: 1000000000.0, help: "Height of the bar" })?
+        if line.len() > 0 { lines.push(line); values.push(value.to_f32()) }
+    }
+    let r = p.float(bloodshot.FloatParam { name: "r", initial: 0.84, min: 0.0, max: 1.0, help: "Red" })?
+    let g = p.float(bloodshot.FloatParam { name: "g", initial: 0.055, min: 0.0, max: 1.0, help: "Green" })?
+    let b = p.float(bloodshot.FloatParam { name: "b", initial: 0.17, min: 0.0, max: 1.0, help: "Blue" })?
+    let len = p.time_ms(bloodshot.TimeParam { name: "len", default_ms: 6000, min_ms: 2000, max_ms: 20000, help: "Length" })?
+    Look { kind, title, lines: move lines, values: move values, red: r.to_f32(), green: g.to_f32(), blue: b.to_f32(), len_ms: len }
+}
+
+pub struct Card { look: Look, title_w: f32, title_size: f32, widths: Vec<f32>, sizes: Vec<f32>, end_ns: u64 }
+
+impl bloodshot.Painter for Card {
+    fn draw(c: Card, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t = sample.t_ns
+        let root = v.style(ui.Style { bg: .Some(ui.Color.srgb(0u8, 0u8, 0u8, 1.0)) })
+        v.stack("root", ui.Box { style: root, w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            let ink = ui.Color.srgb(245u8, 240u8, 238u8, 1.0)
+            let mark = ui.Color.srgb((c.look.red * 255.0).to_u8(), (c.look.green * 255.0).to_u8(), (c.look.blue * 255.0).to_u8(), 1.0)
+            let out = 1.0 - bloodshot.ramp(t, c.end_ns - bloodshot.ms(500), bloodshot.ms(420))
+            let n = c.look.lines.len()
+            let head = bloodshot.ramp(t, bloodshot.ms(100), bloodshot.ms(400)) * out
+            if c.look.kind == "chart" {
+                if c.look.title.len() > 0 { bloodshot.draw_text(mut v, mut stage, "title", c.look.title, 480.0 - c.title_w * 0.5, 40.0, c.title_size, FACE, bloodshot.with_alpha(ink, head), 0.0, 0u64) }
+                let peak = 0.0f32
+                for i in 0..n { if c.look.values[i] > peak { peak = c.look.values[i] } }
+                if !(peak > 0.0) { peak = 1.0 }
+                let slot = 800.0 / n.to_f32()
+                let _ = bloodshot.draw_panel_spec(mut v, "base", ui.Rect.new(80.0, 456.0, 800.0 * bloodshot.ramp(t, bloodshot.ms(200), bloodshot.ms(500)), 2.0), bloodshot.PanelSpec { fill: bloodshot.with_alpha(ink, 0.7 * out) })
+                for i in 0..n {
+                    let u = bloodshot.ramp(t, bloodshot.ms(500 + i * 140), bloodshot.ms(800))
+                    let grow = 1.0 - (1.0 - u) * (1.0 - u) * (1.0 - u)
+                    let h = 290.0 * c.look.values[i] / peak * grow
+                    let x = 80.0 + slot * (i.to_f32() + 0.5)
+                    if h > 0.5 { let _ = bloodshot.draw_panel_spec(mut v, "bar${i}", ui.Rect.new(x - slot * 0.3, 456.0 - h, slot * 0.6, h), bloodshot.PanelSpec { fill: bloodshot.with_alpha(mark, out) }) }
+                    if u > 0.0 { bloodshot.draw_text(mut v, mut stage, "name${i}", c.look.lines[i], x - c.widths[i] * 0.5, 468.0, c.sizes[i], FACE, bloodshot.with_alpha(ink, u * out), 0.0, 0u64) }
+                }
+            } else {
+                let credits = c.look.kind == "credits"
+                let pitch = if credits { 52.0f32 } else { if n > 4 { 380.0 / n.to_f32() } else { 80.0 } }
+                let whole = pitch * n.to_f32() + 110.0
+                let k = t.to_f32() / c.end_ns.to_f32()
+                let top = if credits { 545.0 - (whole + 590.0) * k } else { 270.0 - whole * 0.5 }
+                let shade = if credits { 1.0 } else { head }
+                if c.look.title.len() > 0 && top > -70.0 && top < 540.0 { bloodshot.draw_text(mut v, mut stage, "title", c.look.title, 480.0 - c.title_w * 0.5, top, c.title_size, FACE, bloodshot.with_alpha(ink, shade * edge(top)), 0.0, 0u64) }
+                for i in 0..n {
+                    let y = top + 96.0 + pitch * i.to_f32()
+                    let u = if credits { edge(y) } else { bloodshot.ramp(t, bloodshot.ms(500 + i * 450), bloodshot.ms(350)) * out }
+                    let slide = if credits { 0.0f32 } else { 26.0 * (1.0 - u) * out }
+                    if u > 0.002 { bloodshot.draw_text(mut v, mut stage, "row${i}", c.look.lines[i], 480.0 - c.widths[i] * 0.5 - slide, y, c.sizes[i], FACE, bloodshot.with_alpha(if i % 2 == 0 && credits { mark } else { ink }, u), 0.0, 0u64) }
+                }
+            }
+        }
+    }
+}
+
+/// Fades rolling rows near the top and the bottom.
+priv fn edge(y: f32) -> f32 { ui.clamp01((y - 4.0) / 60.0) * ui.clamp01((490.0 - y) / 60.0) }
+
+priv fn fitted(text: str, size: f32, room: f32) -> f32 needs { bloodshot.TextHost } {
+    let w = bloodshot.exact_advance(text, size, FACE)
+    if w > room { size * room / w } else { size }
+}
+
+priv fn film(move look: Look) -> bloodshot.Scene<Card> needs { bloodshot.TextHost } fails { bloodshot.Error } {
+    let _ = bloodshot.register_font_file("C:/Windows/Fonts/impact.ttf", FACE)
+    let n = look.lines.len()
+    let room = if look.kind == "chart" && n > 0 { 760.0 / n.to_f32() } else { 780.0 }
+    let base = if look.kind == "chart" { 20.0f32 } else if look.kind == "credits" { 28.0 } else { 44.0 }
+    let sizes: Vec<f32> = []
+    let widths: Vec<f32> = []
+    for i in 0..n {
+        let s = fitted(look.lines[i], base, room)
+        sizes.push(s)
+        widths.push(bloodshot.exact_advance(look.lines[i], s, FACE))
+    }
+    let title_size = fitted(look.title, 58.0, 780.0)
+    let title_w = bloodshot.exact_advance(look.title, title_size, FACE)
+    let end = bloodshot.ms(look.len_ms)
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Card")
+    seq.seek(end)
+    let fonts: Vec<bloodshot.FontSpec> = [bloodshot.FontSpec { slot: FACE, spec: "C:/Windows/Fonts/impact.ttf" }]
+    bloodshot.Scene<Card> {
+        title: "ND Card", duration_ns: end, tl: seq.compile_timeline()?, spec: bloodshot.CanvasSpec.hd1080p60()
+        rig: Card { look: move look, title_w, title_size, widths: move widths, sizes: move sizes, end_ns: end }
+        audio: [], fonts: move fonts
+    }
+}
+
+pub fn run(args: Vec<str>) -> u8 needs {
+    std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Clock,
+    ui.WindowHost, bloodshot.Host, bloodshot.TextHost
+} {
+    let params = try { bloodshot.FilmParams.parse(args)? } catch { u => return cli.report(u) }
+    try {
+        params.apply_cli_overrides()?
+        let look = controls(mut params)?
+        match params.finish()? {
+            .Some(opts) => bloodshot.run_scene_cli(film(move look)?, opts)
+            .None => 0u8
+        }
+    } catch {
+        e => { std.sys.Stdio.eprintln("ND Card: ${e.detail}"); 1u8 }
+    }
+}
+
+pub fn main() -> u8 { provide { bloodshot.FilmHost } { run(std.os.args()) } }

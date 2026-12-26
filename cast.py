@@ -156,8 +156,10 @@ def image_graph(prompt, refs, shape, prefix, m, lora=None):
     return g
 
 
-def video_graph(prompt, refs, first, seconds, prefix, m, have, best=False, tail="", shape="16:9 (Widescreen)", lora=None):
-    frames = 5 + 17 * round((seconds * 24 - 5 + (OVERLAP if tail else 0)) / 17)
+def video_graph(prompt, refs, first, seconds, prefix, m, have, best=False, tail="", shape="16:9 (Widescreen)", lora=None, take=None):
+    """take: {"keep": name} stores the clip for a later one, {"before", "first"} goes on from a stored one."""
+    take = take or {}
+    frames = 5 + 17 * round((seconds * 24 - 5 + (OVERLAP if tail or take.get("before") else 0)) / 17)
     import engine
     kind = engine.shape_of(m["video"])
     full, plain = not kind["pruned"], not kind["quant"]  # the full-size model uses the NoiraDEVIL loader where it is installed
@@ -218,6 +220,11 @@ def video_graph(prompt, refs, first, seconds, prefix, m, have, best=False, tail=
         g["go_on"] = {"class_type": "MiniMaxH3AddGuide", "inputs": {"positive": ["cond", 0], "vae": ["vvae", 0], "audio_vae": ["avae", 0], "latent": ["cond", 1],
                       "image": ["oldp", 0], "audio": ["oldp", 1], "frame_idx": 0}}
         g["guide"]["inputs"]["conditioning"] = ["go_on", 0]
+    if take.get("before"):  # straight from the model's own result, held at the light and contrast of the first clip
+        g["long"] = {"class_type": "NoiraH3LongTake", "inputs": {"model": g["guide"]["inputs"]["model"], "latent": ["cond", 1], "before": take["before"], "first": take["first"], "held_steps": 12, "strength": 0.7}}
+        g["guide"]["inputs"]["model"], g["run"]["inputs"]["latent_image"] = ["long", 0], ["long", 1]
+    if take.get("keep"):
+        g["keep"] = {"class_type": "NoiraH3KeepLatent", "inputs": {"samples": ["run", 0], "name": take["keep"]}}
     if m["flow"]:
         g["flow"] = {"class_type": "OpticalFlowLoader", "inputs": {"model_name": m["flow"]}}
         g["calm"] = {"class_type": "VideoDeflicker", "inputs": {"strength": 0.7, "direction": "bidirectional", "threshold": 0.1, "optical_flow": ["flow", 0], "images": ["pics", 0]}}

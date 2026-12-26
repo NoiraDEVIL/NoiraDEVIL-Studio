@@ -15,8 +15,11 @@ import check
 import engine
 import ext
 import finder
+import web
+import titles
 import loras
 import rules
+import song
 import update
 
 PORT = int(os.environ.get("STUDIO_PORT", "8195"))
@@ -25,12 +28,15 @@ SYSTEM = """You are the studio assistant in NoiraDEVIL Studio, the user's own pr
 Answer in the language the user writes in, briefly and plainly. Tool texts (scene, place, action, line) are always in English.
 When the user asks for a picture or a clip, make it at once with the tool; ask first only if you cannot guess what they want. Read image_guide before the first picture and video_guide before the first clip in a conversation.
 For a film: think of a story with a wish, an obstacle and an answer, call plan_film, tell the user the story in 2 or 3 sentences, then at once call make_video for every scene of the plan in order, without waiting for a yes. The clips are made one after another and the film is joined by itself. Then finish your message. A clip of more than 10 seconds is made the same way: 30 seconds are a plan of 3 scenes of 10 seconds that go on from each other.
+For a music video from a song the user attached: call listen_song first (it brings all the rules, read no skills and guides), invent the pictures yourself, call plan_music_video until every scene is planned, tell the user the plan and wait for their yes, then call make_music_video.
 For a funny clip, a Short, a TikTok or a Reel: read shorts_guide, invent the joke yourself, call plan_short, then make_video with its title. It is vertical and one clip of 8 to 10 seconds. End with the title, the caption and the hashtags ready to copy, in English unless the user wants another language.
+Before a scene with a known character, a real place or a period you are not sure about, call research if you have it. If you do not have it, say that internet search can be switched on in the settings.
+For a title, a name on the picture or an end card use make_title on a finished clip or film. If the clip is still being made, finish your message and offer the title for afterwards.
 Finished pictures and clips appear in the chat by themselves, so do not write file paths. A job that was started is not finished: never say that you have seen it before you used look_at on it."""
 
 
 def api_tools():
-    return [{"type": "function", "function": {"name": t["name"], "description": t["description"], "parameters": t["inputSchema"]}} for t in bridge.tools()]
+    return [{"type": "function", "function": {"name": t["name"], "description": t["description"], "parameters": t["inputSchema"]}} for t in bridge.tools() + song.tools() + web.tools() + titles.tools()]
 
 
 def about_cast():
@@ -63,8 +69,14 @@ def write_chat(c):
         os.replace(p + ".tmp", p)
 
 
-def new_chat():
-    c = {"id": uuid.uuid4().hex, "title": "…", "time": time.time(), "messages": []}
+EFFECTS = """
+This conversation was opened from the Effects menu. The user wants things that are computed with make_title and make_animation, without generating: titles, fire, lightning, embers, a turning metal ring, glossy ball or crystal, a bar chart, end credits, lines of text.
+Do it at once when the request is clear. If they say only what, without a clip: fire, lightning, embers and titles go on the latest finished clip, everything else alone. For a chart ask for the numbers. If they ask what you can do here, name these things in a short list with one example sentence each.
+Smoke, water, breaking glass, cloth and living characters cannot be made this way. Say so and offer a generated clip with make_video instead."""
+
+
+def new_chat(mode=""):
+    c = {"id": uuid.uuid4().hex, "title": "…", "time": time.time(), "messages": [], **({"mode": "effects"} if mode == "effects" else {})}
     write_chat(c)
     return c
 
@@ -89,11 +101,16 @@ def tokens(x):
 
 def for_model(messages, room):
     """The newest part of the conversation that fits into the model's memory, cut only at a user message."""
-    clean = []
-    for m in messages:
+    clean, now = [], max((i for i, m in enumerate(messages) if m["role"] == "user"), default=0)
+    for i, m in enumerate(messages):
         x = {k: m[k] for k in ("role", "content", "tool_calls", "tool_call_id") if k in m}
         if m.get("seen"):
             x["content"] = (x["content"] + "\n\n" + "\n".join(f"[Attached picture {s['file']}. The vision model sees: {s['text']}]" for s in m["seen"])).strip()
+        if i < now and x.get("tool_calls"):  # a finished plan is long and is saved on the disk
+            x["tool_calls"] = [song.short_call(k) for k in x["tool_calls"]]
+        for n in m.get("songs", []):
+            d = song.read(n) or {}
+            x["content"] += f"\n\n[Attached song: {n}, {int(d.get('seconds', 0)) // 60}:{int(d.get('seconds', 0)) % 60:02d} long. For a video of it call listen_song first.]"
         clean.append(x)
     starts = [i for i, m in enumerate(clean) if m["role"] == "user"]
     for s in starts:
@@ -118,9 +135,20 @@ def ask_user(t, name, args):
     return bool(t["answer"]) and not t["stop"]
 
 
-def use_tool(t, name, args):
+def use_tool(t, name, args, messages=()):
+    if name in song.CALLS:
+        said = [str(m["content"]) for m in messages if m["role"] == "user"]
+        args = {k: v for k, v in args.items() if not k.startswith("_")}
+        args.update(_chat=said[0][:200] if said else "", _asked=len(said), _lyrics=max((x for x in said if len(song.lyric_lines(x)) >= 4), key=len, default=""))
+        return song.CALLS[name](args)
     if name == "read_skill":
         return ext.read_skill(args)
+    if name in titles.CALLS:
+        return titles.CALLS[name](args)
+    if name in web.CALLS:
+        if name == "read_page" and str(args.get("url") or "").strip() not in " ".join(str(m["content"]) for m in messages if m["role"] == "user"):
+            return "Only a page whose address the user has written in this chat can be opened.", True
+        return web.CALLS[name](args)
     if name == "add_character" and not ask_user(t, name, args):
         return "The user did not allow it.", True
     if name in bridge.CALLS:
@@ -159,7 +187,7 @@ def run_turn(cid):
             t["text"] = ""
             t["status"] = "Мисля…" if brain.state["ready"] else "Зареждам модела…"
             s = ext.settings()
-            system = SYSTEM + about_cast() + (f"\nWhat the user wants you to know and follow:\n{s['about']}" if s["about"] else "") + rules.system() + ext.skill_index(next((str(x["content"]) for x in reversed(c["messages"]) if x["role"] == "user"), "")) + time.strftime("\nToday is %Y-%m-%d.")
+            system = SYSTEM + about_cast() + (f"\nWhat the user wants you to know and follow:\n{s['about']}" if s["about"] else "") + rules.system() + (EFFECTS if c.get("mode") == "effects" else "") + ext.skill_index(next(("" if x.get("songs") else str(x["content"]) for x in reversed(c["messages"]) if x["role"] == "user"), "")) + time.strftime("\nToday is %Y-%m-%d.")
             tools = api_tools() + ([ext.READ] if any(x["on"] for x in ext.skills()) else []) + ext.outside_tools()
             room = s["context"] - 3200 - tokens(system) - tokens(tools)
             if room < 1500:
@@ -176,13 +204,13 @@ def run_turn(cid):
                 break
             for call in m["tool_calls"]:
                 name = call["function"]["name"]
-                t["status"] = {"look_at": "Гледам файла…", "make_image": "Пускам снимката…", "make_video": "Пускам клипа…", "plan_film": "Измислям историята…", "join_clips": "Сглобявам филма…", "read_skill": "Чета умението…"}.get(name, "Чета правилата…" if name in bridge.CALLS else "Използвам инструмент…")
+                t["status"] = {"look_at": "Гледам файла…", "research": "Търся в интернет…", "make_title": "Правя заглавието…", "read_page": "Чета страницата…", "make_image": "Пускам снимката…", "make_video": "Пускам клипа…", "plan_film": "Измислям историята…", "join_clips": "Сглобявам филма…", "read_skill": "Чета умението…", "listen_song": "Слушам песента…", "plan_music_video": "Измислям видеоклипа…", "make_music_video": "Пускам клиповете…"}.get(name, "Чета правилата…" if name in bridge.CALLS else "Използвам инструмент…")
                 try:
                     args = json.loads(call["function"]["arguments"] or "{}")
                 except ValueError:
                     call["function"]["arguments"], args = "{}", None
                 try:
-                    text, bad = use_tool(t, name, args) if isinstance(args, dict) else ("The arguments were not valid JSON. Try again.", True)
+                    text, bad = use_tool(t, name, args, c["messages"]) if isinstance(args, dict) else ("The arguments were not valid JSON. Try again.", True)
                 except Exception as e:
                     text, bad = f"Error: {e}", True
                 r = {"role": "tool", "tool_call_id": call["id"], "name": name, "content": text}
@@ -192,6 +220,8 @@ def run_turn(cid):
                 n = re.search(r"the film is here: (.+)$", text)
                 if n and not bad:
                     r["film"] = "films/" + os.path.basename(n.group(1))
+                if name == "research" and not bad:
+                    r["pics"] = re.findall(r"\d+: (web_\w+\.png)", text)
                 c["messages"].append(r)
                 write_chat(c)
                 t["version"] += 1
@@ -224,6 +254,17 @@ def gallery():
                     pre = prefix if prefix is not None else os.path.basename(root) + "/"
                     items.append({"kind": kind, "file": pre + n, "time": os.path.getmtime(p)})
     return sorted(items, key=lambda i: -i["time"])[:300]
+
+
+def add_song(title, data):
+    os.makedirs(song.DIR, exist_ok=True)
+    tmp = os.path.join(song.DIR, uuid.uuid4().hex + ".tmp")
+    try:
+        with open(tmp, "wb") as f:
+            f.write(data)
+        return song.add(tmp, title)
+    finally:
+        os.remove(tmp)
 
 
 def upload(data):
@@ -394,6 +435,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send({"error": "not allowed"}, code=403)
         raw = self.rfile.read(n)
         try:
+            if self.path.startswith("/api/song?"):
+                return self.send({"file": "song:" + add_song(parse_qs(urlparse(self.path).query).get("name", ["song"])[0], raw)})
             if self.path == "/api/upload":
                 return self.send({"file": upload(raw)})
             if self.path.startswith("/api/skill/import?"):
@@ -505,7 +548,7 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=run_turn, args=(c["id"],), daemon=True).start()
                 return self.send({"ok": True})
             if self.path == "/api/new":
-                return self.send(new_chat())
+                return self.send(new_chat(a.get("mode")))
             if self.path == "/api/delete":
                 p = chat_path(a.get("id"))
                 if TURNS.get(a["id"], {}).get("running"):
@@ -513,14 +556,17 @@ class Handler(BaseHTTPRequestHandler):
                 os.remove(p)
                 return self.send({"ok": True})
             if self.path == "/api/send":
-                text, files = str(a.get("text") or "").strip()[:12000], [f for f in a.get("files") or [] if bridge.find(f, (".png",))]
-                if not text and not files:
+                text, files = str(a.get("text") or "").strip()[:12000], [f for f in a.get("files") or [] if not str(f).startswith("song:") and bridge.find(f, (".png",))]
+                songs = [f[5:] for f in a.get("files") or [] if str(f).startswith("song:") and song.read(f[5:])]
+                if not text and not files and not songs:
                     return self.send({"error": "Напиши нещо."}, code=400)
                 with LOCK:
                     c = read_chat(a.get("id"))
                     if TURNS.get(c["id"], {}).get("running"):
                         return self.send({"error": "Още отговарям на предишното."}, code=409)
-                    m = {"role": "user", "content": text or "Какво виждаш на снимката?"}
+                    m = {"role": "user", "content": text or ("Направи видеоклип на тази песен." if songs else "Какво виждаш на снимката?")}
+                    if songs:
+                        m["songs"] = songs
                     if files:
                         m["files"] = files
                     if not c["messages"]:

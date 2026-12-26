@@ -1,0 +1,93 @@
+/// ND Title. A headline, a red cut under it and an optional second line, on black for overlay.
+namespace bloodshot.nd_title
+
+priv const FACE: u8 = 16u8
+
+priv struct Look {
+    title: str
+    sub: str
+    ink: ui.Color
+    cut: ui.Color
+    size: f32
+    y: f32
+    hold_ms: u64
+}
+
+priv fn controls(mut p: bloodshot.FilmParams) -> Look fails { bloodshot.Error } {
+    let title = p.text(bloodshot.TextParam { name: "title", initial: "SPIN THE WHEEL", min_bytes: 1, max_bytes: 120, help: "Headline" })?
+    let sub = p.text(bloodshot.TextParam { name: "sub", initial: "NoiraDEVIL", max_bytes: 160, help: "Second line, may be empty" })?
+    let ink = p.color(bloodshot.ColorParam { name: "ink", initial: ui.Color.srgb(245u8, 240u8, 238u8, 1.0), help: "Letters" })?
+    let cut = p.color(bloodshot.ColorParam { name: "cut", initial: ui.Color.srgb(214u8, 14u8, 44u8, 1.0), help: "Line and accents" })?
+    let size = p.float(bloodshot.FloatParam { name: "size", initial: 104.0, min: 24.0, max: 220.0, help: "Headline size in points" })?
+    let y = p.float(bloodshot.FloatParam { name: "y", initial: 262.0, min: 60.0, max: 480.0, help: "Height of the headline centre, 0 top to 540 bottom" })?
+    let hold = p.time_ms(bloodshot.TimeParam { name: "hold", default_ms: 1800, min_ms: 500, max_ms: 8000, help: "How long the finished title stays" })?
+    Look { title, sub, ink, cut, size: size.to_f32(), y: y.to_f32(), hold_ms: hold }
+}
+
+pub struct Card { look: Look, at_big: Vec<f32>, at_small: Vec<f32>, fit: f32, width: f32, big: bloodshot.TypeBox, small: bloodshot.TypeBox, end_ns: u64 }
+
+impl bloodshot.Painter for Card {
+    fn draw(c: Card, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t = sample.t_ns
+        let black = ui.Color.srgb(0u8, 0u8, 0u8, 1.0)
+        let out = 1.0 - bloodshot.ramp(t, c.end_ns - bloodshot.ms(500), bloodshot.ms(420))
+        let root = v.style(ui.Style { bg: .Some(black) })
+        v.stack("root", ui.Box { style: root, w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            let u = bloodshot.ramp(t, bloodshot.ms(320), bloodshot.ms(520))
+            let ease = 1.0 - (1.0 - u) * (1.0 - u) * (1.0 - u)
+            let w = c.width * ease
+            let line = ui.Rect.new(480.0 - c.width * 0.5, c.look.y + c.big.cap * 0.5 + 16.0, w, 4.0)
+            if w > 0.0 {
+                let _ = bloodshot.draw_panel_spec(mut v, "cut", line, bloodshot.PanelSpec { fill: bloodshot.with_alpha(c.look.cut, out * bloodshot.ramp(t, bloodshot.ms(320), bloodshot.ms(160))) })
+            }
+            bloodshot.draw_text_reveal_at(mut v, mut stage, "title", c.look.title, bloodshot.AlignX.Center(480.0), bloodshot.AlignY.CapCenter(c.look.y), c.big
+                bloodshot.with_alpha(c.look.ink, out)
+                bloodshot.TextReveal.KerningSnap { at_ns: bloodshot.ms(100), dur_ns: bloodshot.ms(620), spread_em: 0.07, hot: c.look.cut }
+                bloodshot.RevealAccent.none(), t, c.at_big.view_of())
+            bloodshot.draw_text_reveal_at(mut v, mut stage, "sub", c.look.sub, bloodshot.AlignX.Center(480.0), bloodshot.AlignY.CapCenter(c.look.y + c.big.cap * 0.5 + 48.0), c.small
+                bloodshot.with_alpha(c.look.ink, out * 0.92)
+                bloodshot.TextReveal.InkSweep { at_ns: bloodshot.ms(760), dur_ns: bloodshot.ms(480), hot: c.look.cut }
+                bloodshot.RevealAccent.none(), t, c.at_small.view_of())
+        }
+    }
+}
+
+priv fn film(move look: Look) -> bloodshot.Scene<Card> needs { bloodshot.TextHost } fails { bloodshot.Error } {
+    let _ = bloodshot.register_font_file("C:/Windows/Fonts/impact.ttf", FACE)
+    let natural = bloodshot.exact_advance(look.title, look.size, FACE)
+    let fit = if natural > 780.0 { look.size * 780.0 / natural } else { look.size }
+    let at_big = bloodshot.exact_char_offsets(look.title, fit, FACE)
+    let at_small = bloodshot.exact_char_offsets(look.sub, 26.0, FACE)
+    let end = bloodshot.ms(1250 + look.hold_ms + 500)
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("In")
+    seq.seek(bloodshot.ms(1250))
+    let _ = seq.beat("Hold")
+    seq.seek(end)
+    let width = bloodshot.exact_advance(look.title, fit, FACE)
+    let fonts: Vec<bloodshot.FontSpec> = [bloodshot.FontSpec { slot: FACE, spec: "C:/Windows/Fonts/impact.ttf" }]
+    bloodshot.Scene<Card> {
+        title: "ND Title", duration_ns: end, tl: seq.compile_timeline()?, spec: bloodshot.CanvasSpec.hd1080p60()
+        rig: Card { at_big: move at_big, at_small: move at_small, look: move look, fit, width, big: bloodshot.TypeBox.measure(fit, FACE), small: bloodshot.TypeBox.measure(26.0, FACE), end_ns: end }
+        auto_glide: true, audio: [], fonts: move fonts
+    }
+}
+
+pub fn run(args: Vec<str>) -> u8 needs {
+    std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Clock,
+    ui.WindowHost, bloodshot.Host, bloodshot.TextHost
+} {
+    let params = try { bloodshot.FilmParams.parse(args)? } catch { u => return cli.report(u) }
+    try {
+        params.apply_cli_overrides()?
+        let look = controls(mut params)?
+        match params.finish()? {
+            .Some(opts) => bloodshot.run_scene_cli(film(move look)?, opts)
+            .None => 0u8
+        }
+    } catch {
+        e => { std.sys.Stdio.eprintln("ND Title: ${e.detail}"); 1u8 }
+    }
+}
+
+pub fn main() -> u8 { provide { bloodshot.FilmHost } { run(std.os.args()) } }

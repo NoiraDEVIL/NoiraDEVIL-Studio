@@ -18,7 +18,7 @@ def windows_language():
 
 
 DEFAULT = {"lang": windows_language(), "about": "", "comfy_dir": "", "quality": "fast", "lora": "", "model": "", "video_model": "", "picture_model": "",
-           "gpu_layers": -1, "context": 16384, "thinking": 1024, "temperature": 0.7, "skills_off": [], "servers": {}, "updates": True, "found": {}}
+           "gpu_layers": -1, "context": 16384, "thinking": 1024, "temperature": 0.7, "skills_off": [], "servers": {}, "updates": True, "internet": False, "one_take": False, "found": {}}
 
 
 def settings():
@@ -46,8 +46,9 @@ def change(a):
         new["lang"] = a["lang"]
     if a.get("quality") in ("fast", "best"):
         new["quality"] = a["quality"]
-    if isinstance(a.get("updates"), bool):
-        new["updates"] = a["updates"]
+    for k in ("updates", "internet", "one_take"):
+        if isinstance(a.get(k), bool):
+            new[k] = a[k]
     if "lora" in a:
         import loras
         if a["lora"] and not loras.get(a["lora"]):

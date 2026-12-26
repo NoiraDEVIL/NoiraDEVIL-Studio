@@ -253,3 +253,8 @@ body.home:not([data-look=game]):not([data-look=classic]):not([data-look=script])
 @media (max-height:820px){.setup.home #log .inst{position:relative}.inst .pct{font-size:min(10vw,16vh)}.inst .what{margin:8px 0 0;font-size:clamp(15px,1.5vw,22px)}.inst .more{margin:0}.inst .stop_{position:absolute;left:min(25vw,42vh);top:3vh}}
 .rule>div{flex:1;min-width:0}.rule b{overflow-wrap:anywhere}.rule.off>div{opacity:.45}.rule small{display:block}.rule textarea{width:100%;margin:8px 0}
 #setbody>textarea{width:100%}
+/* seven words in the menu */
+[data-look=casino].home .idea{width:min(15.2vw,33vh);margin:0 -1.15vw}
+[data-look=casino].home .idea:nth-child(1){--a:-15deg;--y:8vh}[data-look=casino].home .idea:nth-child(2){--a:-10deg;--y:3.8vh}[data-look=casino].home .idea:nth-child(3){--a:-5deg;--y:1vh}[data-look=casino].home .idea:nth-child(4){--a:0deg;--y:0vh}[data-look=casino].home .idea:nth-child(5){--a:5deg;--y:1vh}[data-look=casino].home .idea:nth-child(6){--a:10deg;--y:3.8vh}[data-look=casino].home .idea:nth-child(7){--a:15deg;--y:8vh}
+[data-look=casino].home .idea b,[data-look=casino].home .idea.on b{font-size:min(1.5vw,2.8vh)}
+[data-look=manga].home .idea b{font-size:min(1.45vw,21px);padding:3px 8px}

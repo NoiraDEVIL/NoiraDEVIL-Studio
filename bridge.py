@@ -1,6 +1,6 @@
 """Noira Agent Bridge: a small MCP (stdio) server that lets a local chat model make pictures and clips in ComfyUI and look at them.
 Standard library only. It talks only to ComfyUI on this computer, and has no tool that deletes, moves or opens files."""
-import base64, glob, json, os, random, re, shutil, struct, subprocess, sys, tempfile, threading, time, urllib.request, urllib.error
+import base64, glob, json, os, random, re, shutil, struct, subprocess, sys, tempfile, threading, time, urllib.request, urllib.error, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -12,6 +12,7 @@ import engine
 import ext
 import loras
 import rules
+import song
 COMFY = brain.COMFY
 OLLAMA = "http://127.0.0.1:11434"
 OLLAMA_EXE = os.path.join(os.path.expanduser("~"), r"AppData\Local\Programs\Ollama\ollama.exe")
@@ -68,6 +69,7 @@ def tools():
          "inputSchema": {"type": "object", "properties": {
              "title": {"type": "string"}, "shape": {"type": "string", "enum": ["wide", "tall"], "description": "tall only for Shorts, TikTok and Reels."},
              "want": {"type": "string", "description": "What the main character wants."}, "obstacle": {"type": "string", "description": "What stands in the way."}, "ending": {"type": "string", "description": "How the last scene answers the wish."},
+             "one_take": {"type": "boolean", "description": "true only if the user asks in words for one shot without cuts: one place, every scene goes on from the one before. Otherwise leave it out, the user has chosen it in the window."},
              "places": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "text": {"type": "string", "description": "In English, 1 or 2 sentences: the place, the time of day, one main light and the big things that stand there."}}, "required": ["id", "text"]}},
              "scenes": {"type": "array", "minItems": 2, "maxItems": 12, "items": {"type": "object", "properties": {
                  "place": {"type": "string", "description": "id of a place"}, "starts": {"type": "string", "description": "Who is where and holds what at the start. The same as the end of the scene before, unless time has passed."},
@@ -270,6 +272,32 @@ def cut_tail(j):
     return out
 
 
+def keep_name(j):
+    """Job numbers repeat in another copy of the program that uses the same ComfyUI, so the folder is part of the name."""
+    return "job%03d_%06x" % (j["job"], zlib.crc32(HERE.lower().encode()) & 0xffffff)
+
+
+def kept_file(name):
+    return os.path.join(os.path.dirname(VIDDIR), "studio_latents", name + ".safetensors")
+
+
+def kept(j):
+    """The name of a clip's stored result, or an empty text."""
+    n = keep_name(j) if j else ""
+    return n if n and os.path.isfile(kept_file(n)) else ""
+
+
+def tidy_kept(most=40):
+    """Only the newest results stay on the disk, about 30 MB each."""
+    d = os.path.join(os.path.dirname(VIDDIR), "studio_latents")
+    old = sorted((f for f in glob.glob(os.path.join(glob.escape(d), "job*.safetensors"))), key=os.path.getmtime, reverse=True)[most:]
+    for f in old:
+        try:
+            os.remove(f)
+        except OSError:
+            pass
+
+
 def film_root(j, jobs):
     """The first clip of the same film, whose look every later scene keeps, or None."""
     by, seen = {x["id"]: x for x in jobs}, set()
@@ -293,6 +321,16 @@ def anchors(root, n, wide=False):
         if not r.returncode and os.path.isfile(os.path.join(INPUT, name)):
             out.append(name)
     return out
+
+
+def one_take_part(text):
+    """The action and the line of one planned shot, without its camera."""
+    text = re.sub(r"^\[Shot \d\] (?:At \d\d:\d\d\.\d{3}, the camera cuts to )?[^.]*\. ?", "", text)
+    text = re.sub(r"^The shot goes on without a cut .*?For the first two seconds nobody speaks\. ?", "", text)
+    for m in MOVES.values():
+        if text.endswith(m):
+            text = text[:-len(m)]
+    return text.strip()
 
 
 def video_prompt(a, refs, tail="", look_pics=(), same_place=True):
@@ -334,6 +372,11 @@ def video_prompt(a, refs, tail="", look_pics=(), same_place=True):
         text += " " + MOVES[s.get("move") or ("push in" if i == 0 and not tail else "still")]
         body.append(text)
         t += T * weight[i] / sum(weight)
+    if a.get("one_take"):  # everything in one shot of one camera
+        body = [f"[Shot 1] {CAMERAS[shots[0]['camera']].capitalize()}{ANGLES[shots[0].get('angle') or 'eye']}. The whole video is one single continuous take: no cut and no change of angle."
+                + (" The take goes on without a break from the moment before: the same camera, places, poses, light and movement. For the first two seconds nobody speaks." if tail else "")
+                + "".join(" " + one_take_part(x) for x in body) + " " + MOVES[shots[0].get("move") or "still"]]
+        keeps = [re.sub(r", \[Shot [23]\]", "", k) for k in keeps]
     look = ("The target video is a photorealistic live-action feature film with real actors, natural matte skin texture with fine pores, real fabric and metal and soft even light. The acting is small and natural."
             if a["style"] == "photo" else
             "The target video is a 2D-animated Japanese cel animation with clean consistent dark outlines, flat colours, hard-edged cel shadows and hand-painted backgrounds.")
@@ -355,16 +398,16 @@ def video_prompt(a, refs, tail="", look_pics=(), same_place=True):
             + f"\n\noverall_soundscape:\n{sound}\n\nnon_diegetic_music:\n{music}", lora)
 
 
-def build_video(a, prefix, tail="", look_pics=(), same_place=True):
+def build_video(a, prefix, tail="", look_pics=(), same_place=True, take=None):
     refs, first = [], ""
-    prompt = video_prompt(a, refs, tail, look_pics, same_place)
+    prompt = video_prompt(a, refs, tail or (take or {}).get("before", ""), look_pics, same_place)
     if a["start_picture"]:
         first = "studio/start_" + re.sub(r"\W+", "_", os.path.splitext(os.path.basename(a["start_picture"]))[0]) + ".png"
         os.makedirs(os.path.join(INPUT, "studio"), exist_ok=True)
         subprocess.run([engine.ffmpeg(), "-v", "error", "-y", "-i", a["start_picture"], "-vf", "scale={0}:force_original_aspect_ratio=increase:flags=lanczos,crop={0}".format("768:1376" if a.get("tall") else "1376:768"),
                         "-frames:v", "1", os.path.join(INPUT, first)], stdin=subprocess.DEVNULL, creationflags=NOWIN, check=True)
     info = http("/object_info")
-    return cast.video_graph(prompt, refs, first, a["seconds"], prefix, files(), info, a.get("quality") == "best", tail, SHAPES["tall" if a.get("tall") else "wide"], lora_of(a, "video"))
+    return cast.video_graph(prompt, refs, first, a["seconds"], prefix, files(), info, a.get("quality") == "best", tail, SHAPES["tall" if a.get("tall") else "wide"], lora_of(a, "video"), take)
 
 
 def check_sent(j):
@@ -406,7 +449,12 @@ def finish_films():
             continue  # the model has not ordered all the scenes yet
         good = [j for j in part if j["state"] == "done" and j.get("files")]
         out, error = "", ""
-        if len(good) > 1:
+        if good and part[0]["args"].get("song"):
+            try:
+                out = song.join(part, title, job_file, film_path(title))
+            except (RuntimeError, OSError) as e:
+                error = str(e)
+        elif len(good) > 1:
             try:
                 kept = {j["id"] for j in good}
                 out = join_files([job_file(j) for j in good], title, None, [j.get("trim", 0) if j.get("after") in kept else 0 for j in good])
@@ -447,12 +495,22 @@ def worker():
                 try:
                     if j.get("kind") == "video":
                         before = state.get(j.get("after"), {})
-                        tail = cut_tail(before) if before.get("state") == "done" and before.get("files") else ""
                         root = film_root(j, list(state.values()))
+                        take, goes_on = {}, before.get("state") == "done" and bool(before.get("files"))
+                        if j["args"].get("quality") != "best" and not j["args"].get("song") and "NoiraH3LongTake" in http("/object_info/NoiraH3LongTake"):
+                            tidy_kept()
+                            take = {"keep": keep_name(j)}
+                            if kept(j):  # left from an older job with this number
+                                os.remove(kept_file(kept(j)))
+                            if goes_on and kept(before) and root and kept(root):
+                                take.update(before=kept(before), first=kept(root))
+                        tail = cut_tail(before) if goes_on and not take.get("before") else ""
                         saved = bool(j["args"]["characters"])
                         pics = anchors(root, 1 if saved else 2, saved) if root and root.get("state") == "done" and root.get("files") and not j["args"]["start_picture"] else []
-                        g = build_video(j["args"], "AGENT_VIDEOS/job%03d/clip" % j["job"], tail, pics, bool(tail) or not root or root["args"]["place"] == j["args"]["place"])
-                        update(j["id"], trim=cast.OVERLAP if tail else 0)
+                        g = build_video(j["args"], "AGENT_VIDEOS/job%03d/clip" % j["job"], tail, pics, goes_on or not root or root["args"]["place"] == j["args"]["place"], take)
+                        if j["args"].get("song"):
+                            g = song.dress(g, j["args"], INPUT)
+                        update(j["id"], trim=cast.OVERLAP if goes_on else 0, long=bool(take.get("before")))
                     else:
                         g = build(j["args"], "AGENT_IMAGES/job%03d" % j["job"])
                     update(j["id"], state="sent", prompt_id=http("/prompt", {"prompt": g})["prompt_id"])
@@ -556,6 +614,13 @@ def plan_film(a):
     title = film_name(a.get("title"))
     places = {str(p.get("id")): cast.line(p.get("text"), 500) for p in a.get("places") or [] if isinstance(p, dict)}
     scenes = [s for s in a.get("scenes") or [] if isinstance(s, dict)]
+    one = a["one_take"] if isinstance(a.get("one_take"), bool) else ext.settings()["one_take"]
+    if one:
+        if len(scenes) > 6:
+            return "One continuous take has at most 6 scenes, that is one minute.", True
+        if len({str(s.get("place")) for s in scenes}) > 1:
+            return "The user wants one continuous take without cuts. Plan everything in ONE place at one time, without jumps.", True
+        scenes = [{**s, "continues": i > 0} for i, s in enumerate(scenes)]
     if not title or not 2 <= len(scenes) <= 12:
         return "A film needs a title and 2 to 12 scenes.", True
     for k in ("want", "obstacle", "ending"):
@@ -572,7 +637,7 @@ def plan_film(a):
         if goes_on and str(s["place"]) != out[-1]["place"]:
             return f"Scene {i} cannot continue scene {i - 1}, because the place is different.", True
         run = run + 1 if goes_on else 0
-        out.append({"place": str(s["place"]), **{k: cast.line(s[k], 400) for k in ("starts", "happens", "ends")}, "continues": goes_on and run <= 2})
+        out.append({"place": str(s["place"]), **{k: cast.line(s[k], 400) for k in ("starts", "happens", "ends")}, "continues": goes_on and run <= 5})
     if BLOCKED.search(json.dumps([a.get("want"), a.get("ending"), places, out])):
         return "No sexual films and no minors. Change the story.", True
     if bad := rules.forbidden(a.get("want"), a.get("ending"), places, out):
@@ -580,7 +645,7 @@ def plan_film(a):
     with LOCK:
         p = plans()
         p.pop(title, None)
-        p[title] = {"shape": "tall" if a.get("shape") == "tall" else "wide", "want": a["want"], "obstacle": a["obstacle"], "ending": a["ending"], "places": places, "scenes": out}
+        p[title] = {"shape": "tall" if a.get("shape") == "tall" else "wide", "one_take": one, "want": a["want"], "obstacle": a["obstacle"], "ending": a["ending"], "places": places, "scenes": out}
         save_plans(p)
     lines = [f"{i}. {'(goes on) ' if s['continues'] else ''}Starts: {s['starts']} Happens: {s['happens']} Ends: {s['ends']}" for i, s in enumerate(out, 1)]
     return (f"Plan '{title}' saved.\n" + "\n".join(lines) + "\nRead it once as a viewer who knows nothing: does each scene follow from the one before, does nothing come from nowhere, are the sides and the things in the hands the same, "
@@ -615,7 +680,7 @@ def plan_short(a):
 def make_video(a):
     a = dict(a)
     film = film_name(a.get("film"))
-    short, tall = film_name(a.get("short")), False
+    short, tall, one = film_name(a.get("short")), False, ext.settings()["one_take"]
     if short:
         if not plans().get(short, {}).get("short"):
             return f"There is no plan for the short '{short}'. Call plan_short first, with the same title.", True
@@ -638,7 +703,7 @@ def make_video(a):
             return f"Make scene {n - 1} first. The scenes go in order.", True
         s = plan["scenes"][n - 1]
         a.update(place=plan["places"][s["place"]], starts=s["starts"], continues=s["continues"], scene=n)
-        tall = plan.get("shape") == "tall"
+        tall, one = plan.get("shape") == "tall", bool(plan.get("one_take"))
     else:
         a.update(scene=0, starts="", continues=False)
     shots = a.get("shots") or []
@@ -668,7 +733,7 @@ def make_video(a):
     if words > sec * 2.2:
         return f"Too many spoken words: {words}. {sec} seconds hold at most {int(sec * 2.2)}. Make the lines shorter or use two clips.", True
     args = {"place": str(a.get("place") or "").strip(), "characters": chars, "shots": out, "prop": a.get("prop") or "none",
-            "sound": str(a.get("sound") or "").strip(), "music": str(a.get("music") or "").strip(), "style": a.get("style") or "photo", "seconds": sec, "start_picture": "", "quality": a["quality"] if a.get("quality") in ("fast", "best") else ext.settings()["quality"], "film": film, "starts": a["starts"], "tall": tall}
+            "sound": str(a.get("sound") or "").strip(), "music": str(a.get("music") or "").strip(), "style": a.get("style") or "photo", "seconds": sec, "start_picture": "", "quality": a["quality"] if a.get("quality") in ("fast", "best") else ext.settings()["quality"], "film": film, "starts": a["starts"], "tall": tall, "one_take": one}
     args["lora"], bad = pick_lora(a)
     if bad:
         return bad, True

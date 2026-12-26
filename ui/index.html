@@ -10,8 +10,8 @@
     <div id="files"></div>
     <textarea id="text" rows="1" data-l="Кажи какво да направим…"></textarea>
     <div id="bar">
-      <button type="button" id="attach" data-t="Добави снимка"></button>
-      <div id="mode" role="group" data-l="Клиповете да са"><button type="button" data-q="fast" data-t="Бързо"></button><button type="button" data-q="best" data-t="Качество"></button><span></span></div>
+      <button type="button" id="attach" data-t="Добави снимка или песен"></button>
+      <div id="mode" role="group" data-l="Клиповете да са"><button type="button" data-q="fast" data-t="Бързо"></button><button type="button" data-q="best" data-t="Качество"></button><i></i><button type="button" id="onetake" aria-pressed="false" data-t="Един кадър"></button><span></span></div>
       <select id="lora" data-l="LoRA"></select>
       <button id="send" class="main" data-t="Прати"></button>
       <button type="button" id="stop" hidden data-t="Спри"></button>
@@ -23,7 +23,7 @@
       <small id="lorasay"></small>
     </div>
     <input type="file" id="pickl" accept=".safetensors" hidden>
-    <input type="file" id="pick" accept="image/*" multiple hidden>
+    <input type="file" id="pick" accept="image/*,audio/*" multiple hidden>
   </form>
   <div id="drop" hidden data-t="Пусни снимката тук"></div>
 </main>
@@ -39,5 +39,5 @@
 </section>
 <dialog id="side"><input id="find" type="search" data-l="Търси в разговорите"><div id="chats" data-l="Разговори"></div></dialog>
 <dialog id="set"><div id="setin"><nav id="setnav"><h2 data-t="Настройки"></h2><button data-p="general" data-t="Общи"></button><button data-p="rules_" data-t="Правила"></button><button data-p="cast_" data-t="Герои"></button><button data-p="model" data-t="Модел"></button><button data-p="skills" data-t="Умения"></button><button data-p="tools" data-t="Инструменти"></button><button data-p="setup" data-t="Инсталиране"></button><button id="setclose" class="main" data-t="Затвори"></button></nav><section><p id="setmsg" role="status" hidden></p><div id="setbody"></div></section></div></dialog>
-<script src="/ui/ru.js"></script><script src="/ui/lang.js"></script><script src="/ui/app.js"></script><script src="/ui/settings.js"></script>
+<script src="/ui/ru.js"></script><script src="/ui/lang.js"></script><script src="/ui/app.js"></script><script src="/ui/settings.js"></script><script src="/ui/effects.js"></script>
 </body></html>

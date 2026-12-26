@@ -1,7 +1,7 @@
 let conf=null,page='general',edit=null,choose=null;
 const send=(p,b)=>api(p,b).then(load).catch(e=>say_(e.message));
 function say_(t){const m=$('#setmsg');m.textContent=T(t);m.hidden=!t;if(t)m.scrollIntoView({block:'nearest'})}
-async function load(){conf=await api('/api/settings');conf.cast=await api('/api/cast');conf.rules=await api('/api/rules');if(page==='setup'&&$('#set').open)conf.setup=await api('/api/setup');people=conf.cast.filter(c=>c.kind==='person').map(c=>c.name);lang=conf.settings.lang;paint();mode(conf.settings.quality);if($('#set').open)body()}
+async function load(){conf=await api('/api/settings');conf.cast=await api('/api/cast');conf.rules=await api('/api/rules');if(page==='setup'&&$('#set').open)conf.setup=await api('/api/setup');people=conf.cast.filter(c=>c.kind==='person').map(c=>c.name);lang=conf.settings.lang;paint();mode(conf.settings.quality);{const b=$('#onetake'),on=!!conf.settings.one_take;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.title=T('Филмът е един непрекъснат кадър, без резове')}if($('#set').open)body()}
 async function openSet(p,e){page=p||page;edit=e||null;choose=null;say_('');if(!$('#set').open)$('#set').showModal();await load()}
 $('#gear').onclick=()=>openSet();$('#set').addEventListener('close',()=>{if(!chat)draw(null)});
 $('#setclose').onclick=()=>$('#set').close();
@@ -52,6 +52,7 @@ function general(b){const s=conf.settings;if(news)version(b);else fresh().then(n
   b.append(row('Език','',pick([['en','English'],['bg','Български'],['ru','Русский']],s.lang,async v=>{await send('/api/settings',{lang:v});refresh()})));
   const a=inp(s.about,'Например: пиши кратко, филмите ми са в стил аниме.','area');a.rows=7;
   const l=el('label','stack');l.append(el('b','',T('Какво да знае моделът за теб')),a);b.append(l,btn('Запази',()=>send('/api/settings',{about:a.value}).then(()=>say_('Запазено')),'main'));
+  b.append(row('Търсене в интернет','Агентът търси герои, места и епохи в Wikipedia, Fandom и AniList. Навън излизат само търсените думи.',sw(conf.settings.internet,on=>send('/api/settings',{internet:on}),T('Търсене в интернет'))));
   b.append(row('Рестартиране','Нужно е само ако си променил файл на програмата. Разговорите и настройките остават.',btn('Рестартирай',()=>again())))}
 function model(b){const s=conf.settings,set=o=>send('/api/settings',o);
   b.append(row('Кой модел да отговаря','',pick(conf.models.map(m=>[m.path,`${m.name} (${m.gb} GB)`]),s.model,v=>set({model:v,gpu_layers:v.includes('Muse-Glimmer')?44:-1}))));
@@ -71,7 +72,7 @@ function chooser(b,names,go){const got=new Set;b.append(el('h3','',T(page==='ski
   if(!names.length)b.append(el('p','dim',T('Всичките вече са тук.')));
   names.forEach(n=>{const l=el('label','row'),i=el('input');i.type='checkbox';i.onchange=()=>i.checked?got.add(n):got.delete(n);l.append(el('span','',n),i);b.append(l)});
   const r=el('div','line');r.append(btn('Назад',()=>{choose=null;body()}));if(names.length)r.append(btn('Добави избраните',()=>{choose=null;go([...got])},'main'));b.append(r)}
-const OWN_SKILLS={fights:["Битки","Как се прави смислена битка: замах, удар, реакция, край."],story:["История и филм","Желание, пречка, обрат и край. За филми и дълги клипове."],camera:["Камера и кадри","Кога отблизо, кога отдалеч, ъгъл, движение и светлина."]};
+const OWN_SKILLS={songs:["Песни","Лирики и текст за стила за Suno."],fights:["Битки","Как се прави смислена битка: замах, удар, реакция, край."],story:["История и филм","Желание, пречка, обрат и край. За филми и дълги клипове."],camera:["Камера и кадри","Кога отблизо, кога отдалеч, ъгъл, движение и светлина."]};
 function skills_(b){
   if(choose)return chooser(b,conf.local,n=>send('/api/skill/local',{names:n}));
   if(edit){const n=inp(edit.id,''),d=inp(edit.description,'','area'),t=inp(edit.body,'','area');n.disabled=!!edit.id;d.rows=3;t.rows=16;

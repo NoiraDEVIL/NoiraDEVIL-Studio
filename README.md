@@ -56,9 +56,21 @@ Clips with voices, sound and camera moves, from 5 to 10 seconds each. Start from
 
 Ask for a film and the program first writes a story with a wish, an obstacle and an answer. Then it makes the scenes one after another, lets them continue from each other, and joins them into one video.
 
+Press **One take** and the film becomes one continuous shot in one place, up to one minute, without cuts. 
+
 ### Shorts, TikToks and Reels
 
 It invents the joke, films it upright and gives you the title and the caption too.
+
+### Effects without generating
+
+Pick **Effects** in the menu and a new conversation opens with everything it can draw with code: titles, fire, lightning, embers, a turning metal ring, a glossy ball, a crystal, a growing bar chart, end credits and lines of text. Click one, or just write:
+
+> Put blue embers on the latest clip
+
+These are computed, not generated, so the letters are always spelled right and most take well under a minute. The original clip is kept.
+
+![Ten effects](docs/effects.jpg)
 
 ## Nine interfaces
 
@@ -78,6 +90,7 @@ One menu at the top changes the whole program. Pick the one that fits your mood.
 - **Your LoRAs.** Pick one, write its trigger words once, and they go into every prompt by themselves.
 - **Your rules.** Tell it things like "always night" or forbid words you are tired of. It works from the next message.
 - **Skills the agent opens by itself.** Ask for a fight, a film or a cinematic shot, and it reads the matching skill first: Fights, Story and film, Camera and shots. You can edit them or switch them off. The fight rules build on tests published in [h3-combat-impact](https://github.com/ayase0307/h3-combat-impact) (MIT).
+- **Internet search, if you want it.** Off by default. Switch it on under Settings, General, and the agent looks up characters, places and periods on Wikipedia, Wikidata, Fandom and AniList.
 - **Your own skills and tools.** Add more skills, or connect MCP servers.
 - **Choose your own H3 models.** Put a MiniMax H3 `.safetensors` file into `models/diffusion_models` and pick it under **Settings, Model**, separately for clips and pictures. *Automatic* keeps the default.
 - **English, Bulgarian and Russian.**
@@ -119,11 +132,12 @@ For a film, the plan is saved first: story, characters, places and what is true 
 | [Qwen3-VL 8B](https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF) | Sees pictures and checks clips | 6 GB |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) | Runs the chat and vision models | 0.8 GB |
 | [FFmpeg](https://ffmpeg.org) | Cuts and joins clips | 0.1 GB |
+| [Bloodshot](https://github.com/anomalyco/bloodshot) | Draws the titles and effects | included |
 | [NoiraDEVILNodes](https://github.com/NoiraDEVIL/NoiraDEVILNodes) | Our acceleration for Quality mode, optional | separate |
 
 You can switch to another chat model under **Settings, Model**. Any GGUF model that can use tools should work.
 
-The program itself is small: Python without extra packages, a web page for the interface and a window of its own. It listens only on your own computer. It goes online to download the parts above, to ask GitHub for a new version (you can switch that off), and for outside tools that you add yourself.
+The program itself is small: Python without extra packages, a web page for the interface and a window of its own. It listens only on your own computer. It goes online to download the parts above, to ask GitHub for a new version (you can switch that off), to look things up if you switch on Internet search, and for outside tools that you add yourself.
 
 ## What you need
 

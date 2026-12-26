@@ -1,0 +1,133 @@
+/// ND Effect. Fire, lightning and embers on black, made to lie over a clip, or a turning ring, ball or crystal in a dark studio.
+namespace bloodshot.nd_effect
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+
+priv struct Look { kind: str, r: f32, g: f32, b: f32, power: f32, len_ms: u64, seed: u64, x: f32 }
+
+priv fn controls(mut p: bloodshot.FilmParams) -> Look fails { bloodshot.Error } {
+    let kind = p.text(bloodshot.TextParam { name: "kind", initial: "fire", min_bytes: 1, max_bytes: 20, help: "fire, lightning, embers, ring, ball or glass" })?
+    let r = p.float(bloodshot.FloatParam { name: "r", initial: 1.0, min: 0.0, max: 1.0, help: "Red" })?
+    let g = p.float(bloodshot.FloatParam { name: "g", initial: 0.32, min: 0.0, max: 1.0, help: "Green" })?
+    let b = p.float(bloodshot.FloatParam { name: "b", initial: 0.08, min: 0.0, max: 1.0, help: "Blue" })?
+    let power = p.float(bloodshot.FloatParam { name: "power", initial: 1.0, min: 0.2, max: 3.0, help: "Strength" })?
+    let len = p.time_ms(bloodshot.TimeParam { name: "len", default_ms: 4000, min_ms: 1000, max_ms: 10000, help: "Length" })?
+    let seed = p.float(bloodshot.FloatParam { name: "seed", initial: 7.0, min: 0.0, max: 9999.0, help: "Another number gives another shape" })?
+    let x = p.float(bloodshot.FloatParam { name: "x", initial: 0.0, min: -1.8, max: 1.8, help: "Left or right in the picture" })?
+    Look { kind, x: x.to_f32(), r: r.to_f32(), g: g.to_f32(), b: b.to_f32(), power: power.to_f32(), len_ms: len, seed: seed.to_u64() }
+}
+
+pub struct Rig { look: Look, panel: bloodshot.MeshId, ball: bloodshot.MeshId, ring: bloodshot.MeshId, orb: bloodshot.MeshId, gem: bloodshot.MeshId, stage: bloodshot.MeshId, bolts: Vec<bloodshot.MeshId> }
+
+priv fn unit(key: u64) -> f32 {
+    let x = key.wrapping_mul(0x9e3779b97f4a7c15)
+    x = (x ^ (x >> 30)).wrapping_mul(0xbf58476d1ce4e5b9)
+    x = x ^ (x >> 27)
+    (x >> 40).to_f32() / 16777216.0
+}
+
+impl bloodshot.Painter for Rig {
+    fn draw(c: Rig, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        v.stack("root", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v =>
+            let t = bloodshot.secs(sample.t_ns)
+            let k = c.look
+            let solid = k.kind == "ring" || k.kind == "ball" || k.kind == "glass"
+            let cam = bloodshot.Camera3D.photograph(bloodshot.v3(-k.x, 1.0, 5.2), bloodshot.v3(-k.x, 1.0, 0.0), 5.2, 0.24, 0.42, 16.0)
+            stage.scene3d.begin_shutter(cam, cam, bloodshot.Trace3D {
+                spp: 32u32, bounces: 4u32, sample_key: .Some(191u64), denoise_passes: 3u32
+                environment: if solid { bloodshot.v3(0.16, 0.16, 0.19) } else { bloodshot.v3(0.0, 0.0, 0.0) }, exposure: 1.0
+                air: if k.kind == "fire" { bloodshot.Air3D { bounds: .Some(bloodshot.AirBox3D { center: bloodshot.v3(0.0, 1.05, 0.0), half_size: bloodshot.v3(1.3, 1.35, 0.9) }) } } else { bloodshot.Air3D {} }
+            })
+            let tint = bloodshot.v3(k.r, k.g, k.b)
+            if k.kind == "fire" {
+                stage.scene3d.plume(c.panel, bloodshot.Plume3D {
+                    base: bloodshot.v3(0.0, -0.12, 0.0), radius: 0.62, height: 1.7, age_s: t + 1.2, resolution: 128u32
+                    velocity: bloodshot.v3(0.0, 2.1, 0.0), radiance: tint.mul(14.0 * k.power), soot: 0.35, turbulence: 0.85, seed: k.seed
+                })
+            }
+            if k.kind == "lightning" {
+                stage.scene3d.instance(c.ball, bloodshot.Transform3D.at(bloodshot.v3(0.0, -30.0, -5.0)), bloodshot.Material3D { albedo: bloodshot.v3(0.0, 0.0, 0.0) }) // a scene must never be empty
+                for i in 0..c.bolts.len() {
+                    let at = 0.35 + i.to_f32() * 0.95
+                    let age = t - at
+                    if age >= 0.0 && age < 0.8 {
+                        let glow = ui.clamp01(age / 0.05) * std.f32.exp(-4.5 * age)
+                        stage.scene3d.instance(c.bolts[i], bloodshot.Transform3D {}, bloodshot.Material3D { albedo: bloodshot.v3(0.0, 0.0, 0.0), emission: tint.mul(26.0 * k.power * glow) })
+                    }
+                }
+            }
+            if k.kind == "embers" {
+                for i in 0..150 {
+                    let key = k.seed * 1000 + i
+                    let life = 1.6 + 1.8 * unit(key ^ 11)
+                    let phase = (t + life * unit(key ^ 5) + 4.0) / life
+                    let age = (phase - std.f32.floor(phase)) * life
+                    let e = bloodshot.Ember3D {
+                        origin: bloodshot.v3(4.4 * (unit(key ^ 1) - 0.5), -0.25, 1.8 * (unit(key ^ 2) - 0.5))
+                        velocity: bloodshot.v3(0.8 * (unit(key ^ 3) - 0.5), 1.9, 0.0), current: bloodshot.v3(0.18, 0.75 * k.power, 0.0)
+                        drag: 1.5, spiral: 0.13, phase: 6.28 * unit(key ^ 4), angular_speed: 3.0
+                    }
+                    let open = e.position(age)
+                    let fade = ui.clamp01(age / 0.2) * ui.clamp01((life - age) / 0.7)
+                    let size = 0.006 + 0.011 * unit(key ^ 6)
+                    stage.scene3d.instance(c.ball, bloodshot.Transform3D { x: bloodshot.v3(size, 0.0, 0.0), y: bloodshot.v3(0.0, size, 0.0), z: bloodshot.v3(0.0, 0.0, size), origin: open }, bloodshot.Material3D { albedo: bloodshot.v3(0.0, 0.0, 0.0), emission: tint.mul(22.0 * k.power * fade) })
+                }
+            }
+            if solid {
+                stage.scene3d.instance(c.stage, bloodshot.Transform3D.at(bloodshot.v3(0.0, -0.12, 0.0)), bloodshot.Material3D { albedo: bloodshot.v3(0.02, 0.016, 0.02), roughness: 0.32 })
+                let ct = std.f32.cos(t * 0.8)
+                let st = std.f32.sin(t * 0.8)
+                let pose = bloodshot.Transform3D { x: bloodshot.v3(ct, 0.0, -st), y: bloodshot.v3(0.866 * st, 0.5, 0.866 * ct), z: bloodshot.v3(0.5 * st, -0.866, 0.5 * ct), origin: bloodshot.v3(0.0, 1.0, 0.0) }
+                let metal = bloodshot.Material3D { albedo: tint, metallic: 1.0, roughness: 0.16 }
+                if k.kind == "ring" { stage.scene3d.instance(c.ring, pose, metal) }
+                if k.kind == "ball" { stage.scene3d.instance(c.orb, pose, bloodshot.Material3D { albedo: tint, roughness: 0.35, clearcoat: 1.0, coat_roughness: 0.06 }) }
+                if k.kind == "glass" { stage.scene3d.instance(c.gem, pose, bloodshot.Material3D { albedo: bloodshot.v3(0.5 + 0.5 * k.r, 0.5 + 0.5 * k.g, 0.5 + 0.5 * k.b), roughness: 0.0, transmission: 1.0, ior: 1.6 }) }
+                let up = bloodshot.v3(0.0, 1.0, 0.0)
+                let mid = bloodshot.v3(0.0, 1.0, 0.0)
+                stage.scene3d.area_light(c.panel, bloodshot.v3(2.2, 3.6, 3.0), mid, up, 2.6, 2.6, bloodshot.v3(26.0, 25.0, 24.0))
+                stage.scene3d.area_light(c.panel, bloodshot.v3(-3.4, 1.2, 2.0), mid, up, 1.0, 3.6, bloodshot.v3(22.0, 6.0, 8.0))
+                stage.scene3d.area_light(c.panel, bloodshot.v3(0.6, 2.6, -3.4), mid, up, 3.0, 1.4, bloodshot.v3(30.0, 30.0, 34.0))
+                stage.scene3d.area_light(c.panel, bloodshot.v3(3.6, 0.2, 0.8), mid, up, 0.8, 3.0, bloodshot.v3(18.0, 18.0, 20.0))
+            }
+            stage.set_cinema_grade(bloodshot.gpu.CinemaGrade { log_contrast: 1.0, bloom_threshold: 1.0, bloom_intensity: 0.09, bloom_radius_px: 26.0, vignette: 0.0 })
+        }
+    }
+}
+
+priv fn film(move look: Look) -> bloodshot.Scene<Rig> fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let bolts: Vec<bloodshot.MeshId> = []
+    let n = look.len_ms / 950
+    for i in 0..n {
+        let key = look.seed * 77 + i
+        let m = bloodshot.Mesh3D {}
+        let x = 2.6 * (unit(key) - 0.5)
+        m.discharge(bloodshot.Discharge3D { source: v(x, 2.6, 0.0), sink: v(x + 1.1 * (unit(key ^ 3) - 0.5), -0.6, 0.2), radius: 0.011, seed: key, wander: 0.13, forks: 11 })
+        bolts.push(g.add(m))
+    }
+    let end = bloodshot.ms(look.len_ms)
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Effect")
+    seq.seek(end)
+    let rig = Rig { look: move look, panel: g.add(bloodshot.Mesh3D.panel()), ball: g.add(bloodshot.Mesh3D.icosphere(1.0, 2)), ring: g.add(bloodshot.Mesh3D.ring(0.72, 1.0, 0.3, 0.06, 180)), orb: g.add(bloodshot.Mesh3D.sphere(0.95, 6)), gem: g.add(bloodshot.Mesh3D.octahedron(1.05)), stage: g.add(bloodshot.Mesh3D.cyclorama(40.0, 10.0, -6.0, 3.6, 14.0)), bolts: move bolts }
+    bloodshot.Scene<Rig> { title: "ND Effect", duration_ns: end, tl: seq.compile_timeline()?, spec: bloodshot.CanvasSpec.hd1080p60(), rig: move rig, geometry: move g, audio: [] }
+}
+
+pub fn run(args: Vec<str>) -> u8 needs {
+    std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Clock,
+    ui.WindowHost, bloodshot.Host, bloodshot.TextHost
+} {
+    let params = try { bloodshot.FilmParams.parse(args)? } catch { u => return cli.report(u) }
+    try {
+        params.apply_cli_overrides()?
+        let look = controls(mut params)?
+        match params.finish()? {
+            .Some(opts) => bloodshot.run_scene_cli(film(move look)?, opts)
+            .None => 0u8
+        }
+    } catch {
+        e => { std.sys.Stdio.eprintln("ND Effect: ${e.detail}"); 1u8 }
+    }
+}
+
+pub fn main() -> u8 { provide { bloodshot.FilmHost } { run(std.os.args()) } }

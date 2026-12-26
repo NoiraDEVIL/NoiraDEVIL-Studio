@@ -32,6 +32,7 @@ function fillJob(box){
 
 function draw(c){
   const log=$('#log');log.replaceChildren();
+  if(fxChat&&!chat)return drawFx(log);
   if(!c||!c.messages.length){
     document.body.classList.add('home');const h=el('div','hello');idle();if(inst){h.className='hello inst';h.append(el('b','pct'),el('p','what'),el('p','more'),el('button','stop_',T('Спри')));h.querySelector('.stop_').onclick=()=>api('/api/setup/stop',{});log.append(h);fillInst();return}
     if(!ready){const w=el('div','tongues');[['en','English'],['bg','Български'],['ru','Русский']].forEach(([k,n])=>{const b=el('button',k===lang?'on':'',n);b.type='button';b.setAttribute('aria-pressed',k===lang);b.onclick=()=>api('/api/settings',{lang:k}).then(load).then(refresh,x=>note(x.message));w.append(b)});h.append(w);h.append(tl('p','','Преди първата снимка трябва да се инсталират няколко части. Програмата прави всичко сама.'));const g=tl('button','main','Инсталирай');g.onclick=()=>openSet('setup');h.append(g);log.append(h);return}
@@ -41,14 +42,16 @@ function draw(c){
      ['film','Филм',p?T('Измисли и направи филм от 4 сцени за {a}',{a:q?p+T(' и ')+q:p}):T('Измисли и направи филм от 3 сцени за последния пазач на фара')],
      ['short','Шортс',p?T('Измисли и направи смешен шортс с {a}',{a:q?p+T(' и ')+q:p}):T('Измисли и направи смешен шортс с котка и робот')],
      ['wild','Изненада',T('Изненадай ме: измисли сам нещо красиво и неочаквано и го направи като клип.')]].forEach(([i,k,t])=>{const b=el('button','idea'+(i==='film'?' on':''));put(i,b);const n=tl('b','',k);n.dataset.n=n.textContent;b.append(n,el('span','',t));b.onclick=()=>go(t);h.append(b)});
+    {const b=el('button','idea');put('title',b);const n=tl('b','','Ефекти');n.dataset.n=n.textContent;b.append(n,tl('span','','Огън, мълнии, 3D предмети, заглавия, графики и надписи'));b.onclick=()=>openFx();h.append(b)}
     {const b=el('button','idea');put('cast',b);const n=tl('b','','Герои');n.dataset.n=n.textContent;b.append(n,tl('span','',p?'Виж и промени своите герои':'Добави свой герой'));b.onclick=()=>openSet('cast_');h.append(b)}
     log.append(h);return}
   document.body.classList.remove('home');
   const lastA=c.messages.findLastIndex(m=>m.role==='assistant'&&m.content);
   c.messages.forEach((m,n)=>{
-    if(m.role==='user'){const e=el('div','msg user');e.append(tl('b','cue','Режисьор'));if(m.files){const a=el('div','att');m.files.forEach(f=>{const i=el('img');i.src=url('thumb',f);i.alt=T('Пратена снимка');i.onclick=()=>show(f);a.append(i)});e.append(a)}e.append(m.content);log.append(e)}
+    if(m.role==='user'){const e=el('div','msg user');e.append(tl('b','cue','Режисьор'));if(m.files){const a=el('div','att');m.files.forEach(f=>{const i=el('img');i.src=url('thumb',f);i.alt=T('Пратена снимка');i.onclick=()=>show(f);a.append(i)});e.append(a)}(m.songs||[]).forEach(n=>e.append(el('div','tune','♪ '+tune(n))));e.append(m.content);log.append(e)}
     else if(m.role==='assistant'&&m.content){const e=el('div','msg');e.append(tl('b','cue','Студио'));md(e,m.content);const a=el('div','acts'),k=tl('button','','Копирай');k.onclick=async()=>{await navigator.clipboard.writeText(m.content);k.textContent=T('Копирано')};a.append(k);if(n===lastA&&n===c.messages.length-1){const g=tl('button','','Отговори пак');g.onclick=()=>api('/api/again',{id:chat}).then(async()=>{ver=-1;wasRunning=true;draw(await api('/api/chat?id='+chat));tick()},x=>note(x.message));a.append(g);const d=tl('button','','Запази разговора');d.onclick=()=>{const u=URL.createObjectURL(new Blob([c.messages.filter(x=>x.content&&(x.role==='user'||x.role==='assistant')).map(x=>(x.role==='user'?'> '+x.content.replace(/\n/g,'\n> '):x.content)).join('\n\n')],{type:'text/markdown'})),l=el('a');l.href=u;l.download=c.title.replace(/[^\p{L}\p{N} _-]/gu,'').trim()+'.md';l.click();setTimeout(()=>URL.revokeObjectURL(u),5000)};a.append(d)}e.append(a);log.append(e);if(m.job){const b=el('div','job');b.dataset.job=m.job;log.append(b);fillJob(b)}}
     else if(m.role==='tool'&&m.job){const b=el('div','job'),j=jobs.find(x=>x.job===m.job);b.dataset.job=m.job;if(j&&j.film){let r=[...log.querySelectorAll('.reel')].reverse().find(x=>x.dataset.film===j.film);if(!r){r=el('section','reel');r.dataset.film=j.film;r.append(el('h4','',j.film),el('div','frames'));log.append(r)}b.classList.add('scene');r.querySelector('.frames').append(b)}else log.append(b);fillJob(b)}
+    else if(m.role==='tool'&&m.pics&&m.pics.length){const b=el('div','job'),p=el('div','pics found');m.pics.forEach((f,i)=>{const s=media(f);s.append(el('b','no',i+1));p.append(s)});b.append(p);log.append(b)}
     else if(m.role==='tool'&&m.film){const b=el('div','job film');b.dataset.film=m.film;log.append(b);film(b)}});
   follow();down(true)}
 function film(b){if(b.dataset.ok)return;if(items.some(i=>i.file===b.dataset.film)){b.dataset.ok=1;b.replaceChildren(media(b.dataset.film))}else if(!b.children.length){const w=el('div','wait');w.append(el('div','spin'),tl('span','','Сглобявам филма…'));b.append(w)}}
@@ -102,7 +105,7 @@ function grid(){
     if(tab==='video'){const n=picked.indexOf(i.file);if(n>=0){c.classList.add('pickd');c.append(el('b','',n+1))}c.append(el('em','',i.file.split('/')[0].replace('job',T('№ '))))}
     c.dataset.file=i.file;c.onclick=()=>show(i.file,true);g.append(c)});mark();
   $('#join').hidden=!(tab==='video'&&picked.length>1)}
-let seen='',onScreen='';
+let seen='',onScreen='',fxChat=false;
 const LOOKS=[['sword','Меч'],['game','Игра'],['manga','Манга'],['cinema','Кино'],['casino','Казино'],['tape','Касета'],['anime','Аниме'],['script','Сценарий'],['classic','Обикновен']],PICS=['sword','game','anime'];
 const asked=new URLSearchParams(location.search).get('look');if(LOOKS.some(l=>l[0]===asked))localStorage.look=asked;
 let look=LOOKS.some(l=>l[0]===localStorage.look)?localStorage.look:'sword';
@@ -126,6 +129,7 @@ function show(f,play){
   const say=t=>{$('#text').value=t;grow();$('#text').focus();$('#text').setSelectionRange(t.length,t.length)};
   if(vid&&/^job\d+\//.test(f)){const n=picked.indexOf(f);add(n<0?'Избери за филм':'Махни от филма',()=>{n<0?picked.push(f):picked.splice(n,1);setTab('video');show(f)},n<0?'main':'')}
   if(!vid){add('Направи клип от снимката',()=>say(T('Направи клип, който започва от снимката {f}: ',{f})),'main');add('Запази като герой',()=>openSet('cast_',{file:f}))}
+  if(vid)add('Ефекти',()=>openFx(f));
   if(!f.startsWith('films/'))add('Провери за дефекти',()=>say(T('Погледни {f} и ми кажи има ли дефекти.',{f})));mark()}
 $('#menu').onclick=()=>{$('#side').showModal();chats()};$('#side').onclick=e=>{if(e.target===$('#side'))$('#side').close()};
 function setTab(k){tab=k;document.querySelectorAll('#tabs [data-k]').forEach(b=>b.classList.toggle('on',b.dataset.k===k));grid()}
@@ -133,13 +137,14 @@ $('#tabs').onclick=e=>{if(e.target.dataset.k)setTab(e.target.dataset.k)};
 $('#folder').onclick=()=>api('/api/folder',{kind:tab});
 $('#join').onclick=async()=>{const title=prompt(T('Как да се казва филмът?'),T('Моят филм'));if(!title)return;const n=items.filter(i=>i.kind==='film').length;
   try{await api('/api/join',{jobs:picked.map(f=>+f.match(/\d+/)[0]),title});picked=[];setTab('film');$('#grid').prepend(tl('div','none','Сглобявам филма…'));for(let i=0;i<60;i++){await new Promise(r=>setTimeout(r,2000));const l=await api('/api/gallery');if(l.filter(x=>x.kind==='film').length>n){items=l;break}}grid()}catch(e){note(e.message)}};
-$('#new').onclick=()=>{chat=null;ver=-1;live=null;draw(null);chats();$('#text').focus()};
+$('#new').onclick=()=>{fxChat=false;chat=null;ver=-1;live=null;draw(null);chats();$('#text').focus()};
 
 function grow(){const t=$('#text');t.style.height='auto';t.style.height=t.scrollHeight+'px'}
 $('#text').oninput=grow;
 $('#text').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('#form').requestSubmit()}};
-async function add(list){for(const f of list){if(/\.safetensors$/i.test(f.name)){await addLora(f);continue}if(!f.type.startsWith('image/'))continue;uploading++;try{files.push((await api('/api/upload',f)).file)}catch(e){note(e.message)}uploading--;shelf()}}
-function shelf(){const b=$('#files');b.replaceChildren();files.forEach((f,n)=>{const d=el('div'),i=el('img'),x=el('button','','×');i.src=url('thumb',f);i.alt='';x.type='button';x.setAttribute('aria-label',T('Махни снимката'));x.onclick=()=>{files.splice(n,1);shelf()};d.append(i,x);b.append(d)})}
+async function add(list){for(const f of list){if(/\.safetensors$/i.test(f.name)){await addLora(f);continue}const au=f.type.startsWith('audio/')||/\.(mp3|wav|flac|m4a|ogg|opus|aac)$/i.test(f.name);if(!au&&!f.type.startsWith('image/'))continue;uploading++;if(au)note(T('Отварям песента…'));try{files.push((await api(au?'/api/song?name='+encodeURIComponent(f.name):'/api/upload',f)).file)}catch(e){note(e.message)}uploading--;shelf()}}
+const tune=n=>n.replace(/_[0-9a-f]{4}$/,'').replace(/-/g,' ');
+function shelf(){const b=$('#files');b.replaceChildren();files.forEach((f,n)=>{const s=f.startsWith('song:'),d=el('div',s?'tune':''),i=s?el('span','','♪ '+tune(f.slice(5))):el('img'),x=el('button','','×');if(!s){i.src=url('thumb',f);i.alt=''}x.type='button';x.setAttribute('aria-label',T('Махни снимката'));x.onclick=()=>{files.splice(n,1);shelf()};d.append(i,x);b.append(d)})}
 $('#attach').onclick=()=>$('#pick').click();$('#pick').onchange=e=>{add([...e.target.files]);e.target.value=''};
 document.onpaste=e=>{const l=[...e.clipboardData.files];if(l.length){e.preventDefault();add(l)}};
 let drags=0;
@@ -148,8 +153,9 @@ document.ondragleave=()=>{if(--drags<=0){drags=0;$('#drop').hidden=true}};
 document.ondragover=e=>e.preventDefault();document.ondrop=e=>{e.preventDefault();drags=0;$('#drop').hidden=true;add([...e.dataTransfer.files])};
 $('#form').onsubmit=async e=>{
   e.preventDefault();const text=$('#text').value.trim();if((!text&&!files.length)||uploading||wasRunning)return;
-  const f=files;try{await keepLora();if(!chat)chat=(await api('/api/new',{})).id;await api('/api/send',{id:chat,text,files:f});files=[];shelf();$('#text').value='';grow();ver=-1;wasRunning=true;draw(await api('/api/chat?id='+chat));chats();tick()}catch(x){note(x.message)}};
-function mode(q){document.querySelectorAll('#mode button').forEach(b=>{b.classList.toggle('on',b.dataset.q===q);b.setAttribute('aria-pressed',b.dataset.q===q)});$('#mode span').textContent=T(q==='best'?'Клипове с 50 стъпки, без турбо':'Клипове с 4 стъпки, с турбо')}
+  const f=files;try{await keepLora();if(!chat)chat=(await api('/api/new',fxChat?{mode:'effects'}:{})).id;fxChat=false;await api('/api/send',{id:chat,text,files:f});files=[];shelf();$('#text').value='';grow();ver=-1;wasRunning=true;draw(await api('/api/chat?id='+chat));chats();tick()}catch(x){note(x.message)}};
+function mode(q){document.querySelectorAll('#mode [data-q]').forEach(b=>{b.classList.toggle('on',b.dataset.q===q);b.setAttribute('aria-pressed',b.dataset.q===q)});$('#mode span').textContent=T(q==='best'?'Клипове с 50 стъпки, без турбо':'Клипове с 4 стъпки, с турбо')}
+$('#onetake').onclick=()=>api('/api/settings',{one_take:$('#onetake').getAttribute('aria-pressed')!=='true'}).then(load,x=>note(x.message));
 $('#mode').onclick=e=>{const q=e.target.dataset.q;if(q)api('/api/settings',{quality:q}).then(load,x=>note(x.message))};
 $('#stop').onclick=()=>api('/api/stop',{id:chat});
 let ft;$('#find').oninput=()=>{clearTimeout(ft);ft=setTimeout(chats,250)};

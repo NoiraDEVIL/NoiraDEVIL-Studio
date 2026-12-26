@@ -31,6 +31,13 @@ def models_dir():
     return os.path.join(comfy_dir() or os.path.join(ENG, "ComfyUI_windows_portable"), "ComfyUI", "models")
 
 
+def comfy_python():
+    d = comfy_dir()
+    if not d:
+        raise RuntimeError("ComfyUI още не е инсталиран.")
+    return os.path.join(d, "python_embeded", "python.exe")
+
+
 def ffmpeg():
     p = os.path.join(ENG, "ffmpeg", "ffmpeg.exe")
     return p if os.path.isfile(p) else shutil.which("ffmpeg") or ""
@@ -169,12 +176,31 @@ def start_comfy():
         own_models = finder.write()
         if own_models:
             cmd += ["--extra-model-paths-config", own_models]
-        ours = [n for n in ("NoiraDEVILNodes", "H3-Optimizations") if os.path.isdir(os.path.join(d, "ComfyUI", "custom_nodes", n))]
+        give_nodes(d)
+        ours = [n for n in ("NoiraDEVILNodes", "H3-Optimizations", "Noira_H3_LongTake") if os.path.isdir(os.path.join(d, "ComfyUI", "custom_nodes", n))]
         if ours:
             cmd += ["--whitelist-custom-nodes", *ours, "--reserve-vram", "0", "--fast-disk", "--async-offload", "2", "--disable-comfy-compiler", "--disable-cuda-graphs"]
         log = open(os.path.join(HERE, "comfy.log"), "w", encoding="utf-8")
         RUN["proc"] = subprocess.Popen(cmd, cwd=d, stdin=subprocess.DEVNULL, stdout=log, stderr=log, creationflags=NOWIN)
         brain.tie(RUN["proc"])
+
+
+def give_nodes(d):
+    """Puts the program's own small ComfyUI nodes in place, and renews them after an update."""
+    for src in glob.glob(os.path.join(glob.escape(HERE), "lib", "node_*.py")):
+        out = os.path.join(d, "ComfyUI", "custom_nodes", os.path.basename(src)[5:-3], "__init__.py")
+        try:
+            with open(src, "rb") as f:
+                new = f.read()
+            if os.path.isfile(out):
+                with open(out, "rb") as f:
+                    if f.read() == new:
+                        continue
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            with open(out, "wb") as f:
+                f.write(new)
+        except OSError as e:
+            print("node:", e, flush=True)
 
 
 def ensure_comfy():
