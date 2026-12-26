@@ -119,15 +119,19 @@ def shot_middles(a):
     return out
 
 
-def anchor_times(a, n):
-    """Up to n moments of a clip that show its look best: the closest shot first, then the widest."""
+def anchor_times(a, n, wide=False):
+    """Up to n moments of a clip that show its look best: the closest shot and the widest, the widest first when only the place matters."""
     order = {"close-up": 0, "medium": 1, "wide": 2}
     mid = sorted(zip((order.get(s["camera"], 1) for s in a["shots"]), shot_middles(a)))
-    return [t for _, t in ([mid[0]] + ([mid[-1]] if len(mid) > 1 else []))[:n]]
+    best = [mid[0]] + ([mid[-1]] if len(mid) > 1 else [])
+    return [t for _, t in (best[::-1] if wide else best)[:n]]
 
 
-def anchor_words(n, number, same_place):
-    """What the prompt says about a frame from the beginning of the film: definition and what is kept."""
+def anchor_words(n, number, same_place, saved=False):
+    """What the prompt says about a frame from an earlier scene: definition and what is kept."""
+    if saved:  # the people have their own pictures, only the place comes from the frame
+        return (f"<Subject {n}> is the place in <Picture {number}>, an earlier frame of the same film: its walls, doors, windows, furniture, lamps, light and colours.",
+                f"<Subject {n}> (appears in every shot): partially_preserved - the same room or landscape with the same things in the same places and the same light, seen from the camera of each shot below. The people, their poses and what they hold come only from the shots below. Nobody appears twice.")
     return (f"<Subject {n}> is the look of this film in <Picture {number}>, an earlier frame of the same film: the faces, hair, eyes, clothes, things" + (", place" if same_place else "") + " and colours.",
             f"<Subject {n}> (appears in every shot): partially_preserved - everybody and everything that appears again has exactly the same face, hair, eyes, clothes, shape and colours"
             + (" and the place is the same" if same_place else ", in a new place") + ", while the poses, actions and camera follow the shots below. Nobody appears twice.")

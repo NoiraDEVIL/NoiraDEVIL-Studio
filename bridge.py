@@ -282,11 +282,11 @@ def film_root(j, jobs):
     return r if r is not j else None
 
 
-def anchors(root, n):
+def anchors(root, n, wide=False):
     """Frames from the first clip of the film as reference pictures. So a long film does not drift copy by copy."""
     out, a, src = [], root["args"], job_file(root)
     os.makedirs(os.path.join(INPUT, "studio"), exist_ok=True)
-    for i, t in enumerate(cast.anchor_times(a, n)):
+    for i, t in enumerate(cast.anchor_times(a, n, wide)):
         name = "studio/look_job%03d_%d.png" % (root["job"], i)
         r = subprocess.run([engine.ffmpeg(), "-v", "error", "-y", "-ss", f"{t:.3f}", "-i", src, "-frames:v", "1", "-update", "1", os.path.join(INPUT, name)],
                            stdin=subprocess.DEVNULL, capture_output=True, text=True, creationflags=NOWIN)
@@ -295,7 +295,7 @@ def anchors(root, n):
     return out
 
 
-def video_prompt(a, refs, tail="", look_pics=()):
+def video_prompt(a, refs, tail="", look_pics=(), same_place=True):
     lora = lora_of(a, "video")
     chars, shots, T, people = a["characters"], a["shots"], a["seconds"], cast.people()
     defs, keeps = [], []
@@ -313,7 +313,7 @@ def video_prompt(a, refs, tail="", look_pics=()):
             defs.append(f"<Subject {n}> is {look[0].lower() + look[1:]} in <Picture {n}>.")
             keeps.append(f"<Subject {n}> (appears in [Shot 1]): fully_preserved - {cast.keep(c)} are kept.")
         for f in look_pics:
-            d, k = cast.anchor_words(len(refs) + 1, len(refs) + 1, bool(tail))
+            d, k = cast.anchor_words(len(refs) + 1, len(refs) + 1, same_place, bool(chars))
             refs.append(f)
             defs.append(d)
             keeps.append(k)
@@ -355,9 +355,9 @@ def video_prompt(a, refs, tail="", look_pics=()):
             + f"\n\noverall_soundscape:\n{sound}\n\nnon_diegetic_music:\n{music}", lora)
 
 
-def build_video(a, prefix, tail="", look_pics=()):
+def build_video(a, prefix, tail="", look_pics=(), same_place=True):
     refs, first = [], ""
-    prompt = video_prompt(a, refs, tail, look_pics)
+    prompt = video_prompt(a, refs, tail, look_pics, same_place)
     if a["start_picture"]:
         first = "studio/start_" + re.sub(r"\W+", "_", os.path.splitext(os.path.basename(a["start_picture"]))[0]) + ".png"
         os.makedirs(os.path.join(INPUT, "studio"), exist_ok=True)
@@ -449,8 +449,9 @@ def worker():
                         before = state.get(j.get("after"), {})
                         tail = cut_tail(before) if before.get("state") == "done" and before.get("files") else ""
                         root = film_root(j, list(state.values()))
-                        pics = anchors(root, 1 if j["args"]["characters"] else 2) if root and root.get("state") == "done" and root.get("files") and not j["args"]["start_picture"] else []
-                        g = build_video(j["args"], "AGENT_VIDEOS/job%03d/clip" % j["job"], tail, pics)
+                        saved = bool(j["args"]["characters"])
+                        pics = anchors(root, 1 if saved else 2, saved) if root and root.get("state") == "done" and root.get("files") and not j["args"]["start_picture"] else []
+                        g = build_video(j["args"], "AGENT_VIDEOS/job%03d/clip" % j["job"], tail, pics, bool(tail) or not root or root["args"]["place"] == j["args"]["place"])
                         update(j["id"], trim=cast.OVERLAP if tail else 0)
                     else:
                         g = build(j["args"], "AGENT_IMAGES/job%03d" % j["job"])
@@ -714,9 +715,10 @@ def make_video(a):
             args.update(lora=before["args"].get("lora"), style=before["args"]["style"])  # one look from beginning to end
         if before and args["start_picture"]:
             args["start_picture"] = ""
-        first = next((j for j in clips if args["film"] and j.get("film") == args["film"] and not j.get("joined")), None)
-        # a scene in another place has no frames to go on from: people who are not saved keep their look from the first scene
-        look_from = first["id"] if first and not before and not args["characters"] else ""
+        part = [j for j in clips if args["film"] and j.get("film") == args["film"] and not j.get("joined")] if not before and not args["start_picture"] else []
+        # a scene without frames to go on from: a place that comes back looks as in its first scene,
+        # and people who are not saved look as in the first scene of the film
+        look_from = next((j["id"] for j in part if j["args"]["place"] == args["place"]), part[0]["id"] if part and not args["characters"] else "")
         jobs.append({"id": f"{num}-1", "job": num, "kind": "video", "state": "waiting", "look_from": look_from, "args": args, "film": args["film"], "scene": a["scene"], "after": before["id"] if before else "", "time": time.strftime("%H:%M")})
         save(jobs)
     note = "It starts by itself in a few seconds, when you stop talking, and takes " + ("a long time, often more than 20 minutes" if args["quality"] == "best" else "about 6 minutes") + ". While it is made you cannot answer, so add all scenes now and then finish your message." + (" The film is joined by itself after the last scene." if args["film"] else "")
