@@ -145,6 +145,7 @@ VGUIDE = """How to make a good clip:
 8. A film needs a story: someone wants something, something stands in the way, and the end answers it. Each scene starts where the last one ended: same place, clothes and light, unless the story moves.
 9. Every scene happens because of the scene before it. A thing or a person may appear only if the viewer saw where it came from. The characters say in plain words what they want.
 10. A clip longer than 10 seconds is a film of scenes of 10 seconds: 30 seconds are 3 scenes. If the moment goes on, the scene continues. Its first shot then keeps the camera, the places and the poses of the last shot before it, goes on with the same movement, and nobody speaks in its first second. After two continuing scenes in a row start a new camera set-up that does not continue.
+11. A person or animal who is not saved gets ONE fixed look before the first scene: age, hair and its colour, eyes and their colour, clothes and their colours, one special mark, how big. Write exactly the same words for that look at their first action in EVERY scene, never other colours or clothes. An important thing keeps one size and colour in all scenes.
 Example: place 'An old living room with dark wood walls at night, lit by one shaded brass lamp.' Shot 1: medium, 'AAA sits on the left at a small table and BBB sits on the right. AAA looks across and rests both hands on the table.', speaker AAA, line 'Three winters. You never even wrote to me.', emotion 'quiet and hurt, eyes wet'. Shot 2: close-up, 'BBB alone, the face turned toward the left edge of the frame. BBB swallows and one tear runs down.', speaker BBB, line 'I was too ashamed.', emotion 'softly, the voice trembling'."""
 
 
@@ -269,7 +270,32 @@ def cut_tail(j):
     return out
 
 
-def video_prompt(a, refs, tail=""):
+def film_root(j, jobs):
+    """The first clip of the same film, whose look every later scene keeps, or None."""
+    by, seen = {x["id"]: x for x in jobs}, set()
+    r = j
+    while r.get("after") in by and r["id"] not in seen:
+        seen.add(r["id"])
+        r = by[r["after"]]
+    if r is j and j.get("look_from") in by:
+        r = by[j["look_from"]]
+    return r if r is not j else None
+
+
+def anchors(root, n):
+    """Frames from the first clip of the film as reference pictures. So a long film does not drift copy by copy."""
+    out, a, src = [], root["args"], job_file(root)
+    os.makedirs(os.path.join(INPUT, "studio"), exist_ok=True)
+    for i, t in enumerate(cast.anchor_times(a, n)):
+        name = "studio/look_job%03d_%d.png" % (root["job"], i)
+        r = subprocess.run([engine.ffmpeg(), "-v", "error", "-y", "-ss", f"{t:.3f}", "-i", src, "-frames:v", "1", "-update", "1", os.path.join(INPUT, name)],
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True, creationflags=NOWIN)
+        if not r.returncode and os.path.isfile(os.path.join(INPUT, name)):
+            out.append(name)
+    return out
+
+
+def video_prompt(a, refs, tail="", look_pics=()):
     lora = lora_of(a, "video")
     chars, shots, T, people = a["characters"], a["shots"], a["seconds"], cast.people()
     defs, keeps = [], []
@@ -286,6 +312,11 @@ def video_prompt(a, refs, tail=""):
             refs.append(cast.ref(c, a["style"], INPUT))
             defs.append(f"<Subject {n}> is {look[0].lower() + look[1:]} in <Picture {n}>.")
             keeps.append(f"<Subject {n}> (appears in [Shot 1]): fully_preserved - {cast.keep(c)} are kept.")
+        for f in look_pics:
+            d, k = cast.anchor_words(len(refs) + 1, len(refs) + 1, bool(tail))
+            refs.append(f)
+            defs.append(d)
+            keeps.append(k)
     sub = (lambda t: cast.subjects(t, chars)) if not a["start_picture"] else (lambda t: t)
     who = {c: (f"<Subject {n}>" if not a["start_picture"] else people[c]["name"]) for n, c in enumerate(chars, 1)}
     speakers = list(dict.fromkeys(s["speaker"] for s in shots if s["line"]))
@@ -294,7 +325,7 @@ def video_prompt(a, refs, tail=""):
     for i, s in enumerate(shots):
         head = f"[Shot {i + 1}] " + (CAMERAS[s["camera"]].capitalize() + ANGLES[s.get("angle") or "eye"] + "." if i == 0 else
                                        "At %02d:%06.3f, the camera cuts to %s." % (int(t // 60), t % 60, CAMERAS[s["camera"]] + ANGLES[s.get("angle") or "eye"]))
-        text = head + (" The shot goes on without a cut from the moment before: the same camera, places, poses, light and movement. For the first second nobody speaks." if tail and i == 0 else "") + " " + sub(s["action"])
+        text = head + (" The shot goes on without a cut from the moment before: the same camera, places, poses, light and movement. For the first two seconds nobody speaks." if tail and i == 0 else "") + " " + sub(s["action"])
         if s["line"]:
             v = who[s["speaker"]]
             text += f" {v} (S{speakers.index(s['speaker']) + 1}) says in {people[s['speaker']]['voice'] or 'a natural voice'}" + (", " + sub(s["emotion"]).rstrip(".") if s["emotion"] else "") + f": <d>[English] {s['line']}</d>"
@@ -324,9 +355,9 @@ def video_prompt(a, refs, tail=""):
             + f"\n\noverall_soundscape:\n{sound}\n\nnon_diegetic_music:\n{music}", lora)
 
 
-def build_video(a, prefix, tail=""):
+def build_video(a, prefix, tail="", look_pics=()):
     refs, first = [], ""
-    prompt = video_prompt(a, refs, tail)
+    prompt = video_prompt(a, refs, tail, look_pics)
     if a["start_picture"]:
         first = "studio/start_" + re.sub(r"\W+", "_", os.path.splitext(os.path.basename(a["start_picture"]))[0]) + ".png"
         os.makedirs(os.path.join(INPUT, "studio"), exist_ok=True)
@@ -410,14 +441,16 @@ def worker():
                 brain.state["rendering"] = bool(sent)
             finish_films()
             state = {j["id"]: j for j in load()}
-            waiting = [j for j in waiting if state.get(j.get("after"), {}).get("state") not in ("waiting", "sent")]  # a continuing scene waits for the one before
+            waiting = [j for j in waiting if not any(state.get(j.get(k), {}).get("state") in ("waiting", "sent") for k in ("after", "look_from"))]  # a continuing scene waits for the one before
             if waiting and ready and brain.take_card():
                 j = waiting[0]
                 try:
                     if j.get("kind") == "video":
                         before = state.get(j.get("after"), {})
                         tail = cut_tail(before) if before.get("state") == "done" and before.get("files") else ""
-                        g = build_video(j["args"], "AGENT_VIDEOS/job%03d/clip" % j["job"], tail)
+                        root = film_root(j, list(state.values()))
+                        pics = anchors(root, 1 if j["args"]["characters"] else 2) if root and root.get("state") == "done" and root.get("files") and not j["args"]["start_picture"] else []
+                        g = build_video(j["args"], "AGENT_VIDEOS/job%03d/clip" % j["job"], tail, pics)
                         update(j["id"], trim=cast.OVERLAP if tail else 0)
                     else:
                         g = build(j["args"], "AGENT_IMAGES/job%03d" % j["job"])
@@ -681,7 +714,10 @@ def make_video(a):
             args.update(lora=before["args"].get("lora"), style=before["args"]["style"])  # one look from beginning to end
         if before and args["start_picture"]:
             args["start_picture"] = ""
-        jobs.append({"id": f"{num}-1", "job": num, "kind": "video", "state": "waiting", "args": args, "film": args["film"], "scene": a["scene"], "after": before["id"] if before else "", "time": time.strftime("%H:%M")})
+        first = next((j for j in clips if args["film"] and j.get("film") == args["film"] and not j.get("joined")), None)
+        # a scene in another place has no frames to go on from: people who are not saved keep their look from the first scene
+        look_from = first["id"] if first and not before and not args["characters"] else ""
+        jobs.append({"id": f"{num}-1", "job": num, "kind": "video", "state": "waiting", "look_from": look_from, "args": args, "film": args["film"], "scene": a["scene"], "after": before["id"] if before else "", "time": time.strftime("%H:%M")})
         save(jobs)
     note = "It starts by itself in a few seconds, when you stop talking, and takes " + ("a long time, often more than 20 minutes" if args["quality"] == "best" else "about 6 minutes") + ". While it is made you cannot answer, so add all scenes now and then finish your message." + (" The film is joined by itself after the last scene." if args["film"] else "")
     if args["lora"] and args["lora"]["use"] == "image":

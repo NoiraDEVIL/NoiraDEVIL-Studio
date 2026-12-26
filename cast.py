@@ -106,7 +106,31 @@ def load(g, key, name):
     return [key, 0]
 
 
-OVERLAP = 22  # frames of the clip before that a continuing clip starts with
+OVERLAP = 39  # frames of the clip before that a continuing clip starts with
+
+
+def shot_middles(a):
+    """The middle of every shot in seconds, by the same timing as in the prompt."""
+    w = [1.2 + len(s["line"].split()) / 2.2 for s in a["shots"]]
+    out, t = [], 0.0
+    for x in w:
+        out.append(t + a["seconds"] * x / sum(w) / 2)
+        t += a["seconds"] * x / sum(w)
+    return out
+
+
+def anchor_times(a, n):
+    """Up to n moments of a clip that show its look best: the closest shot first, then the widest."""
+    order = {"close-up": 0, "medium": 1, "wide": 2}
+    mid = sorted(zip((order.get(s["camera"], 1) for s in a["shots"]), shot_middles(a)))
+    return [t for _, t in ([mid[0]] + ([mid[-1]] if len(mid) > 1 else []))[:n]]
+
+
+def anchor_words(n, number, same_place):
+    """What the prompt says about a frame from the beginning of the film: definition and what is kept."""
+    return (f"<Subject {n}> is the look of this film in <Picture {number}>, an earlier frame of the same film: the faces, hair, eyes, clothes, things" + (", place" if same_place else "") + " and colours.",
+            f"<Subject {n}> (appears in every shot): partially_preserved - everybody and everything that appears again has exactly the same face, hair, eyes, clothes, shape and colours"
+            + (" and the place is the same" if same_place else ", in a new place") + ", while the poses, actions and camera follow the shots below. Nobody appears twice.")
 
 
 def image_graph(prompt, refs, shape, prefix, m, lora=None):
