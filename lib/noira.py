@@ -1,5 +1,5 @@
 """Runs in ComfyUI's Python: speaks with the voice of Noira (OmniVoice). noira.py folder_of_the_package folder_of_the_model noira_voice.pt. One line of JSON {"text", "lang", "out"} in, one line out. Exit code 5: the video card has no room."""
-import json, os, sys, warnings
+import json, os, sys, tempfile, warnings
 warnings.filterwarnings("ignore")
 os.environ["HF_HUB_OFFLINE"] = "1"
 if sys.argv[1]:
@@ -43,8 +43,8 @@ m.audio_tokenizer = t.to("cuda")
 p = VoiceClonePrompt.load(sys.argv[3])
 
 
-def speak(text, lang, out):
-    a = m.generate(text=text, voice_clone_prompt=p, language=lang, num_step=16, postprocess_output=False)[0]
+def speak(text, lang, out, steps=24, speed=1.0):
+    a = m.generate(text=text, voice_clone_prompt=p, language=lang, num_step=steps, speed=speed, postprocess_output=False)[0]
     a = a.squeeze().float().cpu().numpy() if hasattr(a, "cpu") else a.squeeze()
     loud = np.flatnonzero(np.abs(a) > 0.01)
     if len(loud):
@@ -57,11 +57,14 @@ def speak(text, lang, out):
         f.writeframes((a * 32767).astype("<i2").tobytes())
 
 
+with tempfile.TemporaryDirectory() as d:  # the first sentence after loading takes much longer than the others, so it is one that nobody waits for
+    for x, l in (("Добре, започвам веднага.", "bg"), ("Мога да ти направя снимка, клип или филм, или да напиша песен за теб.", "bg")):
+        speak(x, l, os.path.join(d, "a.wav"))
 print(json.dumps({"ready": "noira"}), flush=True)
 for line in sys.stdin:
     try:
         a = json.loads(line)
-        speak(a["text"], a["lang"], a["out"])
+        speak(a["text"], a["lang"], a["out"], int(a.get("steps") or 24), float(a.get("speed") or 1))
         r = {"ok": True}
     except Exception as e:
         r = {"error": str(e)[:200]}

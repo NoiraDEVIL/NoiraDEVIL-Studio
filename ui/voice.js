@@ -1,7 +1,19 @@
 // Talking: press Говори, speak, stop speaking. The answer is read aloud, and after a question the microphone opens again.
-let mic=null,talkLang='',talking=false,voiceOut=null,replies='talk';
+let mic=null,talkLang='',talking=false,voiceOut=null,replies='talk',reading=null,later=false;
 const micSay=(t,c)=>{const b=$('#mic');b.textContent=T(t);b.dataset.t=t;b.className=c||'';b.setAttribute('aria-pressed',!!mic)};
-function hush(){if(voiceOut){voiceOut.pause();URL.revokeObjectURL(voiceOut.src);voiceOut=null;micSay('Говори')}}
+// While the voice reads, the words appear together with it, not before it.
+const veil=()=>!!(reading&&reading.id===chat&&!reading.open);
+async function unveil(){const id=chat;try{const c=await api('/api/chat?id='+id);if(id!==chat)return;if(live){live.remove();live=null}draw(c)}catch(e){}}
+function lift(){if(veil()){reading.open=true;unveil()}}
+function heardSoFar(t){const r=reading,x=(r.base||'')+(t.running?t.text:'');if(x.length>r.full.length)r.full=x;
+  if(r.full&&!r.t0)r.t0=performance.now();
+  if(t.ask||r.full.includes('```')||(r.t0&&!r.sound&&performance.now()-r.t0>6000))lift()}  // a question, words that are not read, or no voice: show everything
+function spoken(){if(!veil()||!live)return;const r=reading,a=r.sound,p=a&&a.duration>0?Math.min(1,(a.currentTime+.2)/(a.duration*.95)):0;
+  let n=Math.round(r.from+(r.to-r.from)*p),x=r.full.slice(0,n);if(n<r.full.length&&p<1)x=x.slice(0,Math.max(r.from,x.search(/\S*$/)));
+  [...(r.breaks||[])].reverse().forEach(b=>{if(b<x.length)x=x.slice(0,b)+'\n\n'+x.slice(b)});
+  if(live.said===x)return;live.said=x;let m=live.querySelector('.said');if(!m){m=el('div','msg said');live.prepend(m)}m.replaceChildren(tl('b','cue','Студио'));m.hidden=!x.trim();md(m,x);down()}
+setInterval(spoken,90);
+function hush(){const was=veil();reading=null;if(was)unveil();if(voiceOut){voiceOut.pause();URL.revokeObjectURL(voiceOut.src);voiceOut=null;micSay('Говори')}}
 function micOff(){const m=mic;mic=null;if(!m)return null;m.node.disconnect();m.src.disconnect();m.stream.getTracks().forEach(t=>t.stop());m.ctx.close();const a=new Float32Array(m.n);let k=0;m.parts.forEach(p=>{a.set(p,k);k+=p.length});return{a,heard:m.heard}}
 async function listen(){
   hush();let v;
@@ -18,14 +30,15 @@ async function listen(){
     const loud=p>Math.max(.008,m.floor*3);if(!loud)m.floor=m.floor*.9+p*.1;
     if(loud){m.heard+=s;m.quiet=0}else m.quiet+=s;
     m.loud=Math.min(1,p*9);$('#mic').style.setProperty('--v',m.loud.toFixed(2));
-    if(m.heard>.25?m.quiet>1.5||m.t>90:m.t>9)heard()};
+    if(m.heard>.25?m.quiet>1.1||m.t>90:m.t>9)heard()};
   src.connect(node);node.connect(ctx.destination);micSay('Слушам…','on')}
 async function heard(){
   const r=micOff();if(!r)return;
   if(r.heard<=.25){talking=false;micSay('Говори');return}
   micSay('Разпознавам…','work');
   try{const h=await api('/api/hear',new Blob([r.a.buffer]));talkLang=h.lang;const b=$('#text');b.value=(b.value.trim()+' '+h.text).trim();grow();talking=true;
-    if(!wasRunning)$('#form').requestSubmit()}
+    if(!wasRunning)$('#form').requestSubmit();
+    else if(/^\W*(спри|стига|стоп|хватит|остановись|stop)(?![\p{L}])/iu.test(h.text)){b.value='';grow();talking=false;api('/api/stop',{id:chat})}else later=true}
   catch(e){talking=false;note(e.message)}
   if(!mic)micSay('Говори')}
 async function readOut(text){
@@ -36,12 +49,24 @@ async function readOut(text){
   micSay('Спри гласа','work');
   a.onended=()=>{if(voiceOut!==a)return;hush();if(again&&!wasRunning)listen();else talking=false};
   await tap(a);if(voiceOut===a)a.play().catch(()=>hush())}
-async function answered(id,error){
-  if(error){talking=false;return}
+// The answer is spoken sentence by sentence while it is still being written. The next sentence is made while this one is heard.
+async function part(id,n){
+  for(;;){const r=await fetch('/api/speech',{method:'POST',headers:{'X-Studio':'1'},body:JSON.stringify({id,n,lang:talkLang})});
+    if(r.ok&&r.headers.get('Content-Type')==='audio/wav'){const b=await r.blob();b.end=+r.headers.get('X-End')||0;return b}const d=await r.json();if(!r.ok)return{error:d.error};if(d.over)return null}}
+async function speakTurn(id){
   if(replies==='never'||(replies==='talk'&&!talking)){talking=false;return}
-  const c=await api('/api/chat?id='+id),m=c.messages[c.messages.length-1];
-  if(id===chat&&m&&m.role==='assistant'&&m.content)readOut(m.content);else talking=false}
-$('#mic').onclick=()=>{if(mic)heard();else if(voiceOut){talking=false;hush()}else if(!$('#mic').classList.contains('work'))listen()};
+  hush();const me=reading={id,from:0,to:0,full:'',base:''},mine=()=>reading===me&&chat===id,off=()=>{if(reading===me)hush()};let n=0,told=false,next=part(id,0);
+  try{for(;;){const w=await next;if(!mine())return off();if(!w)break;next=part(id,++n);next.catch(()=>{});
+    if(w.error){if(!told)note(T(w.error));told=true;lift();continue}
+    const a=voiceOut=new Audio(URL.createObjectURL(w));micSay('Спри гласа','work');await tap(a);if(!mine()){a.pause();return off()}
+    me.from=me.to;me.to=Math.max(me.to,w.end);me.sound=a;
+    await new Promise(end=>{a.onended=a.onerror=a.onpause=end;a.play().catch(end)});
+    URL.revokeObjectURL(a.src);if(!mine())return off();voiceOut=null}
+    const c=await api('/api/chat?id='+id),m=c.messages[c.messages.length-1];if(!mine())return off();
+    const again=talking&&m&&m.role==='assistant'&&/\?["»”)*\s]*$/.test(m.content||'');hush();micSay('Говори');if(again&&!wasRunning)listen();else talking=false}
+  catch(e){if(reading===me){hush();talking=false;micSay('Говори');note(e.message)}}}
+async function answered(id,error){if(error)talking=false;if(later){later=false;talking=true;$('#form').requestSubmit()}}
+$('#mic').onclick=()=>{if(mic)heard();else if(voiceOut||reading){talking=false;hush();micSay('Говори')}else if(!$('#mic').classList.contains('work'))listen()};
 api('/api/settings').then(d=>{replies=d.settings.voice_reply;if(host&&d.settings.voice_icon){ndShown=true;post('show')}}).catch(()=>{});
 function voicePage(b){
   const s=conf.settings,v=conf.voice;

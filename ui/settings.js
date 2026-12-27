@@ -95,7 +95,9 @@ function tools(b){
   conf.servers.forEach(s=>{const c=el('div','tool'),h=el('div','row'),t=el('div');
     t.append(el('b','',s.wing?T('Управление на компютъра (Wingmode)'):s.name),el('small','',s.wing?T('Кажи например: отвори Notepad и напиши списък за пазар. Esc два пъти го спира.'):s.what),el('small',s.state==='error'?'err':'',T({starting:'Пуска се',on:'Работи',off:'Изключен',error:'Грешка'}[s.state])+(s.state==='on'?`: ${s.tools.length} ${T('инструмента')}`:s.error?': '+T(s.error):'')));t.title=s.tools.join(', ');
     h.append(t,btn('Изтрий',()=>confirm(T('Да махна ли инструмента {n}?',{n:s.name}))&&send('/api/server/set',{name:s.name,delete:true})),sw(s.on,on=>send('/api/server/set',{name:s.name,on}),s.name));
-    const a=el('label','row sub');a.append(el('span','',T('Питай ме преди всяко използване')),sw(s.ask,ask=>send('/api/server/set',{name:s.name,ask})));c.append(h,a);b.append(c)});
+    const a=el('label','row sub');a.append(el('span','',T('Питай ме преди всяко използване')),sw(s.ask,ask=>send('/api/server/set',{name:s.name,ask})));c.append(h,a);
+    if(s.wing){const w=el('label','row sub'),d=el('div');d.append(el('span','',T('Разрешавам само веднъж, при пускането')),el('small','',T('После агентът работи по компютъра, без да пита отново, докато програмата е отворена. Преди да изпрати, плати или изтрие нещо, пак пита. Esc два пъти го спира.')));w.append(d,sw(conf.settings.wing_stay,wing_stay=>send('/api/settings',{wing_stay})));c.append(w)}
+    b.append(c)});
   const n=inp('','Име'),l=inp('','Команда или адрес'),e=inp('','Ключове, по един на ред: ИМЕ=стойност','area');e.rows=2;
   const r=el('div','line');r.append(btn('Добави',()=>send('/api/server/add',{name:n.value,line:l.value,env:e.value}),'main'),btn('Добави от Atomic Chat',()=>{choose=1;body()}));
   const g=el('div','stack');g.append(n,l,e,r);b.append(g);

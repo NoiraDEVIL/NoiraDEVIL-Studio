@@ -189,11 +189,12 @@ def read_ahead(messages, tools):
     """Lets the model read the long instructions before the first question, so that the first answer is not late."""
     with LOCK:
         if not running() or not state["ready"] or state["active"] or state["rendering"]:
-            return
+            return False
         state["active"] += 1
     try:
         body = json.dumps({"model": NAME, "messages": messages, "tools": tools, "max_tokens": 1}).encode()
         urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{INNER}/v1/chat/completions", body, {"Content-Type": "application/json"}), timeout=120).read()
+        return True
     finally:
         with LOCK:
             state["active"] -= 1

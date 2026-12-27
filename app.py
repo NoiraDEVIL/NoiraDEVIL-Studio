@@ -43,7 +43,7 @@ def api_tools():
 def hands():
     """What the model can really do on the computer, so that it never says that it did something it cannot do."""
     if any(x["function"]["name"].startswith("computer__") for x in ext.outside_tools()):
-        return "\nFor anything in another program or on a web site use the computer__ tools (a site: the line open \"https://...\"). Say that something is open, written or sent only after the newest view shows it."
+        return "\nFor anything in another program or on a web site use the computer__ tools (a site: the line open \"https://...\"). Say that something is open, written or sent only after the newest view shows it. Never end your answer with what you are about to do: call the tool in the same answer, and go on until the task is done or you need the user."
     return ("\nYou have no tool for other programs, windows and web sites. If the user asks to open or do something there (YouTube, Notepad, a browser), you cannot: never say that you opened or did it. "
             "Say in one sentence that you cannot do it yet, and that it can be added in Settings, Tools, Use the computer (in Bulgarian: Настройки, Инструменти, Управление на компютъра; in Russian: Настройки, Инструменты, Управление компьютером).")
 
@@ -116,8 +116,8 @@ def tokens(x):
 SPOKEN = "\n\n[Said with the voice, and your answer is read aloud. Do what is asked. Answer in the same language, in one to three short plain sentences without lists, tables or file names. If something important is missing, ask one short question. A word may have been misheard: use the sensible meaning.]"
 
 
-def instructions(s, mode="", asked=""):
-    return (SYSTEM + about_cast() + (f"\nWhat the user wants you to know and follow:\n{s['about']}" if s["about"] else "") + rules.system() + (EFFECTS if mode == "effects" else COMPUTER if mode == "computer" else "") + ext.skill_index(asked) + hands() + time.strftime("\nToday is %Y-%m-%d."))
+def instructions(s):
+    return (SYSTEM + about_cast() + (f"\nWhat the user wants you to know and follow:\n{s['about']}" if s["about"] else "") + rules.system() + ext.skill_index() + hands() + time.strftime("\nToday is %Y-%m-%d."))
 
 
 def all_tools():
@@ -125,13 +125,22 @@ def all_tools():
 
 
 def read_ahead():
-    brain.read_ahead([{"role": "system", "content": instructions(ext.settings())}, {"role": "user", "content": "Hello"}], all_tools())
+    """Again only when the instructions or the tools have changed, for example when an outside tool has just started."""
+    if any(x["state"] == "starting" for x in ext.servers()):
+        return
+    system, tools = instructions(ext.settings()), all_tools()
+    key = (brain.state["proc"], hash(system + json.dumps(tools)))
+    if READ["key"] != key and brain.read_ahead([{"role": "system", "content": system}, {"role": "user", "content": "Hello"}], tools):
+        READ["key"] = key
+
+
+READ = {"key": None}
 
 
 brain.state["prewarm"] = read_ahead
 
 
-def for_model(messages, room):
+def for_model(messages, room, mode=""):
     """The newest part of the conversation that fits into the model's memory, cut only at a user message."""
     clean, now = [], max((i for i, m in enumerate(messages) if m["role"] == "user"), default=0)
     for i, m in enumerate(messages):
@@ -140,6 +149,10 @@ def for_model(messages, room):
             x["content"] = (x["content"] + "\n\n" + "\n".join(f"[Attached picture {s['file']}. The vision model sees: {s['text']}]" for s in m["seen"])).strip()
         if i < now and x.get("tool_calls"):  # a finished plan is long and is saved on the disk
             x["tool_calls"] = [song.short_call(k) for k in x["tool_calls"]]
+        if m["role"] == "user" and not m.get("songs"):
+            x["content"] += ext.skill_now(str(m["content"]))
+        if i == now and mode in ("effects", "computer"):
+            x["content"] += "\n\n[" + (EFFECTS if mode == "effects" else COMPUTER).strip() + "]"
         if m.get("voice"):
             x["content"] += SPOKEN
         for n in m.get("songs", []):
@@ -213,6 +226,9 @@ def use_tool(t, name, args, messages=()):
     return ext.outside_call(name, args)
 
 
+ANNOUNCED = re.compile(r"\b(?:сега (?:я|го|ги|ще)|започвам|довеждам|планирам|сейчас (?:я|его|её)?\s?\w+|начинаю|now i(?:'ll| will|'m)|let me|i'll start|starting now)\b", re.I)
+
+
 def run_turn(cid):
     t = TURNS[cid]
     c = read_chat(cid)
@@ -229,29 +245,46 @@ def run_turn(cid):
             if kind == "text":
                 t["text"] += text
                 t["status"] = ""
+                t["speech"].add(text)
             elif kind == "think":
                 t["status"] = "Мисля…"
             else:
                 t["status"] = "Подготвям задачата…"
+                t["speech"].flush()  # the text before a tool call is finished: say it now, not after the call is written
 
+        go = ext.straight(str(last["content"])) if last["role"] == "user" and not last.get("files") and not last.get("songs") else None
+        if go:
+            try:
+                os.startfile(go[0])
+                c["messages"].append({"role": "assistant", "content": go[1]})
+                t["speech"].add(go[1])
+                return
+            except OSError:
+                pass
+        push, pushed = [], False
         for _ in range(24):
             t["text"] = ""
             t["status"] = "Мисля…" if brain.state["ready"] else "Зареждам модела…"
             s = ext.settings()
-            system = instructions(s, c.get("mode"), next(("" if x.get("songs") else str(x["content"]) for x in reversed(c["messages"]) if x["role"] == "user"), ""))
+            system = instructions(s)
             tools = all_tools()
             room = s["context"] - 3200 - tokens(system) - tokens(tools)
             if room < 1500:
                 raise RuntimeError("Включените умения и инструменти не се побират в паметта на модела. Изключи някои или увеличи паметта от настройките.")
-            m = brain.generate([{"role": "system", "content": system}] + with_screen(for_model(c["messages"], room)), tools, delta, lambda: t["stop"],
+            m = brain.generate([{"role": "system", "content": system}] + with_screen(for_model(c["messages"], room, c.get("mode"))) + push, tools, delta, lambda: t["stop"],
                                lambda: t.update(status="Видеокартата прави снимка или клип. Ще отговоря веднага след това."),
                                quick=bool(next((x for x in reversed(c["messages"]) if x["role"] == "user"), {}).get("voice")))
+            push = []
             if not m or (t["stop"] and not m["content"]):
                 break
             c["messages"].append(m)
+            t["speech"].flush()
             write_chat(c)
             t["version"] += 1
             t["text"] = ""
+            if not m.get("tool_calls") and not pushed and not t["stop"] and ANNOUNCED.search(m["content"]) and not re.search(r"\?|\b(?:ако|если|if)\b", m["content"], re.I):
+                pushed, push = True, [{"role": "user", "content": "[You said what you are going to do, but did not do it. Do it now with the tools.]"}]
+                continue
             if not m.get("tool_calls") or t["stop"]:
                 break
             for call in m["tool_calls"]:
@@ -281,6 +314,7 @@ def run_turn(cid):
         traceback.print_exc()
         t["error"] = str(e)[:300]
     finally:
+        t["speech"].end()
         c["time"] = time.time()
         write_chat(c)
         t["running"] = False
@@ -358,13 +392,15 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return not write or (self.headers.get("X-Studio") == "1" and self.headers.get("Origin") in (None, f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}"))
 
-    def send(self, data, ctype="application/json; charset=utf-8", code=200, cache=False):
+    def send(self, data, ctype="application/json; charset=utf-8", code=200, cache=False, more=()):
         if not isinstance(data, bytes):
             data = json.dumps(data, ensure_ascii=False).encode()
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "max-age=86400" if cache else "no-store")
+        for k, v in more:
+            self.send_header(k, v)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'")
         self.end_headers()
@@ -565,8 +601,11 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/server/add":
                 ext.add_server(a)
                 return self.send({"ok": True})
+            if self.path == "/api/speech":  # sentence n of the answer that is being written
+                part = TURNS[a["id"]]["speech"].get(max(0, int(a.get("n") or 0))) if a.get("id") in TURNS else None
+                return self.send(talk.say(part, str(a.get("lang") or "")[:2]), "audio/wav", more=[("X-End", str(TURNS[a["id"]]["speech"].ends[int(a.get("n") or 0)]))]) if part else self.send({"over": part is None})
             if self.path == "/api/say":
-                return self.send(talk.say(str(a.get("text") or "")[:6000], str(a.get("lang") or "")[:2]), "audio/wav")
+                return self.send(talk.say(str(a.get("text") or "")[:6000], str(a.get("lang") or "")[:2], min(48, max(8, int(a.get("steps") or talk.STEPS))), min(1.3, max(0.6, float(a.get("speed") or talk.SPEED)))), "audio/wav")
             if self.path == "/api/voice/get":
                 talk.get("noira" if a.get("what") == "noira" else "ear")
                 return self.send({"ok": True})
@@ -610,7 +649,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.send({"error": "Напиши нещо."}, code=400)
                     c["messages"] = c["messages"][:n + 1]
                     write_chat(c)
-                    TURNS[c["id"]] = {"running": True, "text": "", "status": "Мисля…", "error": "", "stop": False, "version": 0}
+                    TURNS[c["id"]] = {"running": True, "text": "", "status": "Мисля…", "error": "", "stop": False, "version": 0, "speech": talk.Speech()}
                 threading.Thread(target=run_turn, args=(c["id"],), daemon=True).start()
                 return self.send({"ok": True})
             if self.path == "/api/new":
@@ -642,7 +681,7 @@ class Handler(BaseHTTPRequestHandler):
                     c["messages"].append(m)
                     c["time"] = time.time()
                     write_chat(c)
-                    TURNS[c["id"]] = {"running": True, "text": "", "status": "Мисля…", "error": "", "stop": False, "version": 0}
+                    TURNS[c["id"]] = {"running": True, "text": "", "status": "Мисля…", "error": "", "stop": False, "version": 0, "speech": talk.Speech()}
                 threading.Thread(target=run_turn, args=(c["id"],), daemon=True).start()
                 return self.send({"ok": True, "title": c["title"]})
             if self.path == "/api/stop":
@@ -778,6 +817,7 @@ def watch():
                 os._exit(0)
             if not open_jobs and time.time() - seen < 60 and not ext.LOAD["on"] and not engine.JOB["on"]:
                 talk.keep()
+                ext.stay_in()
         except Exception:
             traceback.print_exc()
         n += 1

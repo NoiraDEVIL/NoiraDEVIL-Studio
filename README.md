@@ -74,7 +74,7 @@ These are computed, not generated, so the letters are always spelled right and m
 
 ### Talk to it
 
-Press **Talk** and say what you want. When you stop speaking, the agent understands it, does it and answers aloud. If something is missing, it asks you and listens again. It understands 25 European languages, among them English, Bulgarian and Russian.
+Press **Talk** and say what you want. When you stop speaking, the agent understands it, does it and answers aloud. It speaks while it is still writing, and the words appear together with the voice. Say "Open YouTube" or "Play a rain and piano song on YouTube", and your browser opens it at once. If something is missing, it asks you and listens again. It understands 25 European languages, among them English, Bulgarian and Russian.
 
 - **The ND sign on your desktop.** It stands above your other windows and moves when the agent speaks. Drag it where you like. One click opens the studio, two clicks start or stop the conversation.
 - **Noira's voice**, if you want it. Without it, the voices of Windows speak.
@@ -152,7 +152,7 @@ For a film, the plan is saved first: story, characters, places and what is true 
 
 You can switch to another chat model under **Settings, Model**. Any GGUF model that can use tools should work.
 
-The program itself is small: Python without extra packages, a web page for the interface and a window of its own. It listens only on your own computer. It goes online to download the parts above, to ask GitHub for a new version (you can switch that off), to look things up if you switch on Internet search, and for outside tools that you add yourself.
+The program itself is small: Python without extra packages, a web page for the interface and a window of its own. It listens only on your own computer. It goes online to download the parts above, to ask GitHub for a new version (you can switch that off), to look things up if you switch on Internet search, to ask YouTube for the first result when you tell it to play a song or a video, and for outside tools that you add yourself.
 
 ## What you need
 

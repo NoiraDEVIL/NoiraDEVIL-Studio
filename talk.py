@@ -238,8 +238,10 @@ def with_noira():
 
 
 def room():
-    """Megabytes of the video card that the chat model leaves free for Noira's voice."""
-    return 2350 if with_noira() and (ext.settings()["voice_icon"] or time.time() - LAST["talk"] < 900) and not (RUN.get("noira") and RUN["noira"].alive()) else 400
+    """Megabytes of the video card that the chat model leaves free for Noira's voice. She needs some more while she speaks: without it both stop for seconds when they work at the same time."""
+    if not with_noira() or not (ext.settings()["voice_icon"] or time.time() - LAST["talk"] < 900):
+        return 400
+    return 1400 if RUN.get("noira") and RUN["noira"].alive() else 3400
 
 
 def speaker():
@@ -291,10 +293,12 @@ def load_all():
     if not brain.running():
         brain.start_model()
     if brain.state["ready"]:
+        reads = threading.Thread(target=brain.state["prewarm"], daemon=True) if brain.state.get("prewarm") else None
+        if reads:
+            reads.start()  # the model reads its instructions while her voice is loading
         speaker()
-        if brain.state.get("prewarm") and RUN.get("read") is not brain.state["proc"]:
-            RUN["read"] = brain.state["proc"]
-            brain.state["prewarm"]()
+        if reads:
+            reads.join()
     if ear():
         listener()
 
@@ -341,6 +345,8 @@ def hear(raw):
         if not r or r.get("error"):
             raise RuntimeError("Не успях да разпозная гласа.")
     text = re.sub(r"\b(отвори|открой|пусни|включи),? (?:U\b|Юту\w*)", r"\1 YouTube", tidy(r["text"]), flags=re.I)  # the name is often heard only in part
+    text = re.sub(r"\b(?:П[оу]с[ъе]?ни|Тъси|Пуси|Пусти)\s?ми\b", "Пусни ми", text, flags=re.I)
+    text = re.sub(r"^\W*(?:то\s+)?(?:от\s)?твори\s?м[ие]\b", "Отвори ми", text, flags=re.I)
     if not re.search(r"\w", text):
         raise ValueError("Не чух нищо. Опитай пак.")
     lang = r["lang"] or language(text)
@@ -358,7 +364,8 @@ def plain(t):
     t = re.sub(r"https?://\S+|[\w-]+\.(?:mp4|png|jpg|wav|json)\b", " ", t)
     t = re.sub(r"^\s*(?:[-*•]|#+|\d+[.)])\s*", "", t, flags=re.M)
     t = re.sub(r"[*`_#|>]|[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]", "", t)
-    t = re.sub(r"(?<![.!?:;,…])\s*\n+", ". ", t.strip())
+    t = re.sub(r"\s*\n\s*", "\n", t.strip())
+    t = re.sub(r"(?<![.!?:;,…])\n", ". ", t)
     t = re.sub(r"\s+", " ", t).strip()
     if len(t) > 900:
         t = t[:900].rsplit(". ", 1)[0] + "."
@@ -382,15 +389,61 @@ def language(t, hint=""):
     return max(n, key=n.get)
 
 
-def say(text, hint=""):
+class Speech:
+    """What the agent says in one turn, cut into sentences while it is still writing, so that the voice starts with the first one and leaves nothing out."""
+    def __init__(self):
+        self.parts, self.buf, self.over, self.new = [], "", False, threading.Condition()
+        self.ends, self.all = [], 0  # after how many written signs each sentence ends: the window shows the words together with the voice
+
+    def add(self, text):
+        with self.new:
+            self.all += len(text)
+            self.buf = re.sub(r"```.*?```", "\n", self.buf + text, flags=re.S)
+            while self.buf.count("```") % 2 == 0:
+                m = re.compile(r"[.!?…:;][\"»”')*]*\s|\n").search(self.buf, 12)
+                m = m or (re.compile(r",\s").search(self.buf, 220 if self.parts else 45) if len(self.buf) > 50 else None)
+                if not m:
+                    break
+                t, self.buf = self.buf[:m.end()], self.buf[m.end():]
+                self.put(t)
+
+    def put(self, t):
+        if re.search(r"\w", plain(t)):
+            self.parts.append(t)
+            self.ends.append(self.all - len(self.buf))
+            self.new.notify_all()
+
+    def flush(self):
+        """One message is finished: the rest of it is a sentence too."""
+        with self.new:
+            t, self.buf = self.buf, ""
+            self.put(t)
+
+    def end(self):
+        self.flush()
+        with self.new:
+            self.over = True
+            self.new.notify_all()
+
+    def get(self, n, wait=20):
+        """Sentence number n, "" when it is not there yet, None when nothing more comes."""
+        with self.new:
+            self.new.wait_for(lambda: self.over or len(self.parts) > n, wait)
+            return self.parts[n] if len(self.parts) > n else None if self.over else ""
+
+
+STEPS, SPEED = 24, 1.0  # with 8 steps she is 0.4 s quicker, but swallows sounds
+
+
+def say(text, hint="", steps=0, speed=0):
     text = plain(text)
     if not re.search(r"\w", text):
         raise ValueError("Няма какво да прочета.")
     lang = language(text, hint)
     LAST["talk"] = time.time()
     if with_noira() and not brain.state["rendering"]:
-        end = time.time() + 8  # she needs some 20 seconds after a clip; nobody should wait that long for an answer
-        while not (RUN.get("noira") and RUN["noira"].alive()) and time.time() < end:
+        end = time.time() + 60  # she needs a while after a start or a clip. One voice a little later is better than two different voices in one talk
+        while not (RUN.get("noira") and RUN["noira"].alive()) and time.time() < end and time.time() >= RUN.get("later", 0) and not brain.state["rendering"]:
             keep()
             time.sleep(0.3)
     with SAY if RUN.get("noira") else threading.Lock():
@@ -398,7 +451,7 @@ def say(text, hint=""):
         if h and h.alive():
             with tempfile.TemporaryDirectory() as d:
                 o = os.path.join(d, "a.wav")
-                r = h.ask({"text": text, "lang": lang, "out": o}, 60)
+                r = h.ask({"text": text, "lang": lang, "out": o, "steps": steps or STEPS, "speed": speed or SPEED}, 60)
                 if r and r.get("ok"):
                     with open(o, "rb") as f:
                         return f.read()
