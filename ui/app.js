@@ -33,6 +33,7 @@ function fillJob(box){
 function draw(c){
   const log=$('#log');log.replaceChildren();
   if(fxChat&&!chat)return drawFx(log);
+  if(pcChat&&!chat)return drawPc(log);
   if(!c||!c.messages.length){
     document.body.classList.add('home');const h=el('div','hello');idle();if(inst){h.className='hello inst';h.append(el('b','pct'),el('p','what'),el('p','more'),el('button','stop_',T('Спри')));h.querySelector('.stop_').onclick=()=>api('/api/setup/stop',{});log.append(h);fillInst();return}
     if(!ready){const w=el('div','tongues');[['en','English'],['bg','Български'],['ru','Русский']].forEach(([k,n])=>{const b=el('button',k===lang?'on':'',n);b.type='button';b.setAttribute('aria-pressed',k===lang);b.onclick=()=>api('/api/settings',{lang:k}).then(load).then(refresh,x=>note(x.message));w.append(b)});h.append(w);h.append(tl('p','','Преди първата снимка трябва да се инсталират няколко части. Програмата прави всичко сама.'));const g=tl('button','main','Инсталирай');g.onclick=()=>openSet('setup');h.append(g);log.append(h);return}
@@ -43,6 +44,7 @@ function draw(c){
      ['short','Шортс',p?T('Измисли и направи смешен шортс с {a}',{a:q?p+T(' и ')+q:p}):T('Измисли и направи смешен шортс с котка и робот')],
      ['wild','Изненада',T('Изненадай ме: измисли сам нещо красиво и неочаквано и го направи като клип.')]].forEach(([i,k,t])=>{const b=el('button','idea'+(i==='film'?' on':''));put(i,b);const n=tl('b','',k);n.dataset.n=n.textContent;b.append(n,el('span','',t));b.onclick=()=>go(t);h.append(b)});
     {const b=el('button','idea');put('title',b);const n=tl('b','','Ефекти');n.dataset.n=n.textContent;b.append(n,tl('span','','Огън, мълнии, 3D предмети, заглавия, графики и надписи'));b.onclick=()=>openFx();h.append(b)}
+    {const b=el('button','idea');put('pc',b);b.style.setProperty('--pic','url(/ui/hero.webp)');const n=tl('b','','Компютър');n.dataset.n=n.textContent;b.append(n,tl('span','','Отваря програми и сайтове, цъка и пише вместо теб'));b.onclick=()=>openPc();h.append(b)}
     {const b=el('button','idea');put('cast',b);const n=tl('b','','Герои');n.dataset.n=n.textContent;b.append(n,tl('span','',p?'Виж и промени своите герои':'Добави свой герой'));b.onclick=()=>openSet('cast_');h.append(b)}
     log.append(h);return}
   document.body.classList.remove('home');
@@ -110,7 +112,7 @@ const LOOKS=[['sword','Меч'],['game','Игра'],['manga','Манга'],['cin
 const asked=new URLSearchParams(location.search).get('look');if(LOOKS.some(l=>l[0]===asked))localStorage.look=asked;
 let look=LOOKS.some(l=>l[0]===localStorage.look)?localStorage.look:'sword';
 const nameOf=f=>f.startsWith('films/')?f.slice(6,-4).replace(/ \d{4}-\d\d-\d\d \d+$/,''):'';
-function rest(k){const src='/ui/'+(look==='casino'?'casino_table':k?(look==='anime'?'anime_':'key_')+k:'hero')+'.webp',o=$('#screen .rest');if(o&&o.getAttribute('src')===src)return;const i=el('img','rest');i.alt='';i.src=src;$('#screen').replaceChildren(i)}
+function rest(k){if(k==='pc')k='';const src='/ui/'+(look==='casino'?'casino_table':k?(look==='anime'?'anime_':'key_')+k:'hero')+'.webp',o=$('#screen .rest');if(o&&o.getAttribute('src')===src)return;const i=el('img','rest');i.alt='';i.src=src;$('#screen').replaceChildren(i)}
 function idle(){seen=onScreen='';if(look==='classic'||look==='tape')$('#screen').replaceChildren();document.body.classList.remove('watch');$('#acts').replaceChildren();const f=look==='cinema'&&items.find(x=>x.kind==='film');$('#name').textContent=f?nameOf(f.file):'';
   if(f){const v=el('video','rest');v.muted=v.loop=v.autoplay=v.playsInline=true;v.poster=url('thumb',f.file);v.src=url('media',f.file);$('#screen').replaceChildren(v)}else if(look!=='classic'&&look!=='tape')rest(PICS.includes(look)?'film':'');mark()}
 function setLook(k){look=localStorage.look=k;document.body.dataset.look=k;document.body.classList.remove('arch');$('#look').value=k;$('#screen').dataset.say=T('Какъв филм ще правим днес?');const side=$('#side');if(k==='classic'){if(!side.open)side.show()}else if(side.open)side.close();if(!onScreen||k==='classic')idle();follow()}
@@ -137,7 +139,7 @@ $('#tabs').onclick=e=>{if(e.target.dataset.k)setTab(e.target.dataset.k)};
 $('#folder').onclick=()=>api('/api/folder',{kind:tab});
 $('#join').onclick=async()=>{const title=prompt(T('Как да се казва филмът?'),T('Моят филм'));if(!title)return;const n=items.filter(i=>i.kind==='film').length;
   try{await api('/api/join',{jobs:picked.map(f=>+f.match(/\d+/)[0]),title});picked=[];setTab('film');$('#grid').prepend(tl('div','none','Сглобявам филма…'));for(let i=0;i<60;i++){await new Promise(r=>setTimeout(r,2000));const l=await api('/api/gallery');if(l.filter(x=>x.kind==='film').length>n){items=l;break}}grid()}catch(e){note(e.message)}};
-$('#new').onclick=()=>{fxChat=false;chat=null;ver=-1;live=null;draw(null);chats();$('#text').focus()};
+$('#new').onclick=()=>{fxChat=pcChat=false;chat=null;ver=-1;live=null;draw(null);chats();$('#text').focus()};
 
 function grow(){const t=$('#text');t.style.height='auto';t.style.height=t.scrollHeight+'px'}
 $('#text').oninput=grow;
@@ -153,7 +155,7 @@ document.ondragleave=()=>{if(--drags<=0){drags=0;$('#drop').hidden=true}};
 document.ondragover=e=>e.preventDefault();document.ondrop=e=>{e.preventDefault();drags=0;$('#drop').hidden=true;add([...e.dataTransfer.files])};
 $('#form').onsubmit=async e=>{
   e.preventDefault();const text=$('#text').value.trim();if((!text&&!files.length)||uploading||wasRunning)return;
-  const f=files;try{await keepLora();if(!chat)chat=(await api('/api/new',fxChat?{mode:'effects'}:{})).id;fxChat=false;await api('/api/send',{id:chat,text,files:f,voice:talking});files=[];shelf();$('#text').value='';grow();ver=-1;wasRunning=true;draw(await api('/api/chat?id='+chat));chats();tick()}catch(x){talking=false;note(x.message)}};
+  const f=files;try{await keepLora();if(!chat)chat=(await api('/api/new',fxChat?{mode:'effects'}:pcChat?{mode:'computer'}:{})).id;fxChat=pcChat=false;await api('/api/send',{id:chat,text,files:f,voice:talking});files=[];shelf();$('#text').value='';grow();ver=-1;wasRunning=true;draw(await api('/api/chat?id='+chat));chats();tick()}catch(x){talking=false;note(x.message)}};
 function mode(q){document.querySelectorAll('#mode [data-q]').forEach(b=>{b.classList.toggle('on',b.dataset.q===q);b.setAttribute('aria-pressed',b.dataset.q===q)});$('#mode span').textContent=T(q==='best'?'Клипове с 50 стъпки, без турбо':'Клипове с 4 стъпки, с турбо')}
 $('#onetake').onclick=()=>api('/api/settings',{one_take:$('#onetake').getAttribute('aria-pressed')!=='true'}).then(load,x=>note(x.message));
 $('#mode').onclick=e=>{const q=e.target.dataset.q;if(q)api('/api/settings',{quality:q}).then(load,x=>note(x.message))};

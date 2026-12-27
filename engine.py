@@ -285,7 +285,7 @@ def guard_here():
 
 def parts():
     """Every part: is it here and whole, and if not, what has to be downloaded (address, place, GB)."""
-    import ext
+    import brain, ext
     m, own = models_dir(), os.path.join(HERE, "models")
     gh = "https://github.com/"
     chat = ("Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf", HF + "unsloth/Muse-Glimmer-1.5-30B-GGUF/resolve/main/Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf", 15.69)
@@ -311,6 +311,8 @@ def parts():
             (ORG + "vae/" + AVAE[0], os.path.join(m, "vae"), 0.61), (HF + "Kijai/MiniMax-H3_comfy/resolve/main/loras/pi-H3/" + TURBO[0], os.path.join(m, "loras"), 0.58)]},
         {"id": "guard", "name": "Защита за дълги клипове (Geiru Context Suite от Roycho)", "ok": guard_here(), "soft": True, "get": [
             (gh + "roycho87/geiru_context_suite/archive/" + GUARD[1] + ".zip", "node:" + GUARD[0], 0.024)]},
+        {"id": "sight", "name": "Очи за екрана (чат моделът вижда картината)", "ok": bool(brain.eyes_file()) or "muse-glimmer-1.5-30b" not in str(brain.CONFIG["model"]).lower(), "soft": True, "get": [
+            (HF + "unsloth/Muse-Glimmer-1.5-30B-GGUF/resolve/3fd47b689ebdc2e160b537717cae869a85e1811a/" + brain.EYES, own, 1.66)]},
     ]
 
 

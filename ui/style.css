@@ -166,3 +166,6 @@ input,textarea,select{background:#12040a}.sw{background:#54202d}
 #nd .hr{clip-path:polygon(50% 0,100% 0,100% 23.8%,80% 23.8%,72% 28.2%,66% 24%,50% 21%);transform-origin:71% 27%}
 #nd .st{clip-path:polygon(38% 74.5%,48% 74.5%,62% 86%,62% 100%,38% 100%);transform-origin:50.6% 86.5%}
 #nd p{position:absolute;left:0;right:0;top:192px;margin:0;text-align:center;font:600 14px/1.4 var(--sign);-webkit-text-stroke:0;text-shadow:0 1px 6px #000}
+.pcgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin:16px 0;max-width:1000px}
+.pcgrid button{all:unset;box-sizing:border-box;cursor:pointer;display:block;padding:14px 16px;border:2px solid #4a343b;transition:border-color .15s}.pcgrid button:is(:hover,:focus-visible){border-color:#d60e2c}
+.pcgrid b{display:block;font-size:16px}.pcgrid span{display:block;opacity:.72;font-size:13px;line-height:1.35;margin:2px 0 8px}.pcgrid i{display:block;font-size:14px;line-height:1.35}

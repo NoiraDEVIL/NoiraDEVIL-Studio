@@ -111,6 +111,22 @@ def faster(exe):
             + (["--spec-type", "ngram-map-k"] if "--spec-type" in can and "ngram-map-k," in can else []))
 
 
+EYES = "mmproj-Muse-Glimmer-1.5-30B-Q4_K_M.gguf"
+
+
+def eyes_file():
+    """The part that lets the chat model see pictures. It fits only its own model family."""
+    m = CONFIG["model"]
+    if "muse-glimmer-1.5-30b" not in m.lower():
+        return ""
+    return next((p for p in (os.path.join(HERE, "models", EYES), os.path.join(os.path.dirname(m), EYES)) if os.path.isfile(p)), "")
+
+
+# 576: exactly the shape of a 16:9 screen. Three times faster than the full size, and the model points as exactly; 560 already missed by a finger.
+def sees():
+    return bool(eyes_file()) and state.get("blind") != CONFIG["model"]
+
+
 def start_model():
     with LOCK:
         if running():
@@ -127,12 +143,15 @@ def start_model():
             raise RuntimeError("Чат моделът не е инсталиран. Отвори Настройки, Инсталиране.")
         out = open(os.path.join(HERE, "model.log"), "w")
         state["proc"] = subprocess.Popen([exe, "--no-webui", "--jinja", "-m", CONFIG["model"], "--host", "127.0.0.1", "--port", str(INNER),
-                                          *faster(exe),
+                                          *faster(exe), *(["--mmproj", eyes_file(), "--image-max-tokens", "576"] if sees() else []),
                                           "-c", str(CONFIG["context"]), "-np", "1", "--reasoning-budget", str(CONFIG["thinking"])],
                                          stdin=subprocess.DEVNULL, stdout=out, stderr=out, creationflags=0x08000000)
         tie(state["proc"])
     for _ in range(180):
         if not running():
+            if sees():  # perhaps another build of the model: go on without the eyes
+                state["blind"] = CONFIG["model"]
+                return start_model()
             raise RuntimeError("the model stopped while loading, see model.log")
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{INNER}/health", timeout=2) as r:
@@ -147,6 +166,23 @@ def start_model():
 
 def card_taken():
     return not running() and (state["rendering"] or comfy_busy())
+
+
+def glance(picture, question):
+    """One short look at a picture, outside of the conversation."""
+    with LOCK:
+        if not running() or not state["ready"] or not sees():
+            raise RuntimeError("The model cannot see right now.")
+        state["active"] += 1
+    try:
+        body = json.dumps({"model": NAME, "max_tokens": 40, "temperature": 0, "thinking_budget_tokens": 0, "reasoning_budget_tokens": 0, "messages": [{"role": "user", "content": [
+            {"type": "image_url", "image_url": {"url": "data:image/png;base64," + picture}}, {"type": "text", "text": question}]}]}).encode()
+        with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{INNER}/v1/chat/completions", body, {"Content-Type": "application/json"}), timeout=120) as r:
+            return json.loads(r.read())["choices"][0]["message"]["content"] or ""
+    finally:
+        with LOCK:
+            state["active"] -= 1
+            state["last"] = time.time()
 
 
 def read_ahead(messages, tools):
@@ -177,7 +213,8 @@ def generate(messages, tools, on_delta, cancelled, waiting, quick=False):
     c = None
     try:
         start_model()
-        body = json.dumps({"model": NAME, "messages": messages, "tools": tools, "stream": True, "max_tokens": 3000, "temperature": CONFIG["temperature"],
+        body = json.dumps({"model": NAME, "messages": messages, "tools": tools, "stream": True, "max_tokens": 3000, "temperature": 0.2 if any(str(m.get("tool_calls") or "").find("computer__") >= 0 for m in messages[-4:]) else CONFIG["temperature"],  # a click is no place for fantasy
+                          
                            **({"thinking_budget_tokens": 0, "reasoning_budget_tokens": 0} if quick else {})}).encode()  # quick: somebody waits for a spoken answer
         c = http.client.HTTPConnection("127.0.0.1", INNER, timeout=600)
         c.request("POST", "/v1/chat/completions", body, {"Content-Type": "application/json"})

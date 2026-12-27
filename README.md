@@ -78,7 +78,7 @@ Press **Talk** and say what you want. When you stop speaking, the agent understa
 
 - **The ND sign on your desktop.** It stands above your other windows and moves when the agent speaks. Drag it where you like. One click opens the studio, two clicks start or stop the conversation.
 - **Noira's voice**, if you want it. Without it, the voices of Windows speak.
-- **Control of the computer**, if you want it. With Wingmode the agent can open programs, click and type for you. It asks on the screen before it starts. Press **Esc twice** to stop it. It reads buttons and text, not pictures, so simple things in ordinary programs work best.
+- **Control of the computer**, if you want it. With Wingmode the agent can open programs, click and type for you. It asks on the screen before it starts. Press **Esc twice** to stop it. It has its own place in the menu, **Computer**, with examples to start from. With the optional **eyes for the screen** it also sees the picture, for example in a game or a player, and looks a second time before it clicks. It is slow and can make mistakes, so start with simple things.
 
 All three are optional and are added with a button in **Settings**. Speech is recognised on your own computer and no recordings are kept.
 
@@ -147,6 +147,7 @@ For a film, the plan is saved first: story, characters, places and what is true 
 | [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | Understands what you say, optional | 0.7 GB |
 | [OmniVoice](https://huggingface.co/k2-fsa/OmniVoice) | Noira's voice, optional, non-commercial use only | 3.3 GB |
 | [Wingmode](https://github.com/fursonek/wingmode) by fursonek | Lets the agent use the computer, optional | 0.02 GB |
+| [Eyes for the screen](https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF) | Lets the chat model see your screen, optional | 1.7 GB |
 | [NoiraDEVILNodes](https://github.com/NoiraDEVIL/NoiraDEVILNodes) | Our acceleration for Quality mode, optional | separate |
 
 You can switch to another chat model under **Settings, Model**. Any GGUF model that can use tools should work.
