@@ -102,6 +102,7 @@ button{border-color:var(--line)}
 #text{display:block;width:100%;resize:none;border:0;outline:0;padding:0;background:none;color:var(--text);caret-color:var(--red);font:inherit;font-weight:700;max-height:200px}
 #text::placeholder{color:var(--dim);font-weight:400}
 #bar{display:flex;align-items:center;gap:18px;margin-top:14px;flex-wrap:wrap}
+#mic{border:0;padding:4px 0;font-size:14px;color:var(--text)}#mic:hover,#mic.on{color:var(--red)}#mic.on{box-shadow:0 calc(2px + var(--v,0)*5px) 0 -1px var(--red)}#mic.work{color:var(--dim)}
 #attach{border:0;padding:4px 0;font-size:14px;color:var(--dim)}#attach:hover{color:var(--red)}
 #mode{display:flex;gap:12px;font:14px var(--sign);-webkit-text-stroke:0}
 #mode button{border:0;border-bottom:2px solid transparent;padding:3px 0;font-size:14px;color:var(--dim)}#mode .on{color:var(--text);border-color:var(--red)}#mode span{display:none}
@@ -154,3 +155,14 @@ input,textarea,select{background:#12040a}.sw{background:#54202d}
 .fxgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:18px 14px;margin-top:16px;max-width:1000px}
 .fxgrid button{all:unset;cursor:pointer;display:block;align-self:start}.fxgrid img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;outline:2px solid #4a343b;transition:outline-color .15s}.fxgrid b{display:block;margin:8px 0 2px;font-size:15px}.fxgrid span{display:block;opacity:.72;font-size:13px;line-height:1.35}
 .fxgrid button:is(:hover,:focus-visible) img{outline:3px solid #d60e2c}
+/* talking: the ND sign comes down from the top and moves with the voice */
+#nd{position:fixed;inset:0 0 auto;height:270px;z-index:6;pointer-events:none;color:#f6eeee;background:linear-gradient(#0b0205 0 48%,#0b0205d9 68%,#0b020500);animation:nd .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes nd{from{transform:translateY(-100%)}}
+#nd canvas{position:absolute;left:50%;top:0;width:min(1100px,100%);height:204px;transform:translateX(-50%)}
+#nd button{position:absolute;left:50%;top:6px;width:176px;height:176px;margin-left:-88px;padding:0;border:0;background:none;pointer-events:auto}
+#nd img{position:absolute;inset:0;width:100%;height:100%;will-change:transform}
+#nd .ltr{clip-path:polygon(0 24.8%,27.5% 24.8%,30% 27.6%,38% 24.2%,60% 23%,68% 25%,72% 28.2%,80% 24%,100% 24%,100% 100%,62% 100%,48% 74%,0 74%)}
+#nd .hl{clip-path:polygon(0 0,50% 0,50% 21%,38% 23.8%,30% 27.6%,27.5% 24.6%,0 24.6%);transform-origin:30% 26%}
+#nd .hr{clip-path:polygon(50% 0,100% 0,100% 23.8%,80% 23.8%,72% 28.2%,66% 24%,50% 21%);transform-origin:71% 27%}
+#nd .st{clip-path:polygon(38% 74.5%,48% 74.5%,62% 86%,62% 100%,38% 100%);transform-origin:50.6% 86.5%}
+#nd p{position:absolute;left:0;right:0;top:192px;margin:0;text-align:center;font:600 14px/1.4 var(--sign);-webkit-text-stroke:0;text-shadow:0 1px 6px #000}

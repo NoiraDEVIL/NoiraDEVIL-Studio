@@ -13,7 +13,7 @@ const sw=(on,f,label)=>{const i=el('input','sw');i.type='checkbox';i.checked=on;
 function pick(list,current,f){const s=el('select');list.forEach(([v,t])=>{const o=el('option','',t);o.value=v;o.selected=String(v)===String(current);s.append(o)});s.onchange=()=>f(s.value);return s}
 function body(){
   document.querySelectorAll('#setnav button').forEach(b=>b.classList.toggle('on',b.dataset.p===page));
-  const b=$('#setbody');const top=b.scrollTop;b.replaceChildren();({general,rules_,cast_,model,skills:skills_,tools,setup})[page](b);b.scrollTop=top}
+  const b=$('#setbody');const top=b.scrollTop;b.replaceChildren();({general,rules_,cast_,model,voice:voicePage,skills:skills_,tools,setup})[page](b);b.scrollTop=top}
 const RULE={"image1": "Започва с мястото и времето от деня", "image2": "Едно ясно действие на герой", "image3": "Една главна светлина", "image4": "Казва камерата и ъгъла", "image5": "Описва дрехите само ако са други", "image6": "Описва какво има, не какво липсва", "video1": "Един клип: едно място, до 3 кадъра", "video2": "Едно действие на кадър, същите страни", "video3": "Кратки реплики, един говорещ на кадър", "video4": "Емоциите се виждат на лицето", "video5": "Не гледат в камерата", "video6": "Мека светлина, без музика при говор", "video7": "Различна камера, главите са в кадъра", "video8": "Филмът има история: желание, пречка, край", "video9": "Всяка сцена идва от предишната", "video10": "Дългите клипове са сцени по 10 секунди", "short1": "Най-неочакваната шега", "short2": "Една шега, която се вижда и без звук", "short3": "Странно още в първата секунда", "short4": "Подготовка, обрат, сериозно лице", "short5": "Най-много 12 думи", "short6": "Важното е в средата", "short7": "Добра шега, без обиди"},FOR=[['all','За всичко'],['image','За снимки'],['video','За клипове и филми'],['short','За шортс']];let editing='';
 function rules_(b){const d=conf.rules,put=o=>api('/api/rules',o).then(r=>{conf.rules=r;say_('');body()}).catch(e=>say_(e.message)),pickFor=v=>pick(FOR.map(([k,t])=>[k,T(t)]),v,()=>{});
   b.append(el('p','dim',T('Промените важат от следващото ти съобщение. Не е нужен рестарт.')));
@@ -87,9 +87,13 @@ function skills_(b){
 function tools(b){
   if(choose)return chooser(b,conf.atomic,n=>send('/api/server/atomic',{names:n}));
   b.append(el('p','dim',T('Външните инструменти (MCP) дават на модела нови възможности, например търсене в интернет. Те са програми: добавяй само такива, на които вярваш.')));
-  if(!conf.servers.length)b.append(el('p','dim',T('Още няма инструменти.')));
+  const w=conf.wing;if(w&&!w.added){const c=el('div','row'),t=el('div');t.append(el('b','',T('Управление на компютъра (Wingmode)')),
+      el('small','',T('Агентът вижда прозорците, движи мишката и пише в други програми.')),el('small','',T('Пита те на екрана, преди да започне и преди да изпрати, плати, изтрие или пусне команда.')),el('small','',T('Esc два пъти го спира.')),el('small','',T('Програма на fursonek, лиценз MIT или Apache 2.0. Още е нова и може да греши.')));
+    if(w.error)t.append(el('small','err',T(w.error)));c.append(t,w.on?el('span','dim',Math.round(w.done/1e6)+' / '+w.mb+' MB'):btn(w.here?'Добави':T('Добави ({g} MB)',{g:w.mb}),()=>send('/api/server/wing',{}),'main'));b.append(c);
+    if(w.on)setTimeout(()=>$('#set').open&&page==='tools'&&load(),1000)}
+  if(!conf.servers.length&&!(w&&!w.added))b.append(el('p','dim',T('Още няма инструменти.')));
   conf.servers.forEach(s=>{const c=el('div','tool'),h=el('div','row'),t=el('div');
-    t.append(el('b','',s.name),el('small','',s.what),el('small',s.state==='error'?'err':'',T({starting:'Пуска се',on:'Работи',off:'Изключен',error:'Грешка'}[s.state])+(s.state==='on'?`: ${s.tools.length} ${T('инструмента')}`:s.error?': '+T(s.error):'')));t.title=s.tools.join(', ');
+    t.append(el('b','',s.wing?T('Управление на компютъра (Wingmode)'):s.name),el('small','',s.wing?T('Кажи например: отвори Notepad и напиши списък за пазар. Esc два пъти го спира.'):s.what),el('small',s.state==='error'?'err':'',T({starting:'Пуска се',on:'Работи',off:'Изключен',error:'Грешка'}[s.state])+(s.state==='on'?`: ${s.tools.length} ${T('инструмента')}`:s.error?': '+T(s.error):'')));t.title=s.tools.join(', ');
     h.append(t,btn('Изтрий',()=>confirm(T('Да махна ли инструмента {n}?',{n:s.name}))&&send('/api/server/set',{name:s.name,delete:true})),sw(s.on,on=>send('/api/server/set',{name:s.name,on}),s.name));
     const a=el('label','row sub');a.append(el('span','',T('Питай ме преди всяко използване')),sw(s.ask,ask=>send('/api/server/set',{name:s.name,ask})));c.append(h,a);b.append(c)});
   const n=inp('','Име'),l=inp('','Команда или адрес'),e=inp('','Ключове, по един на ред: ИМЕ=стойност','area');e.rows=2;

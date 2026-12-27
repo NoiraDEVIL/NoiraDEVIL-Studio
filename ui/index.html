@@ -11,6 +11,7 @@
     <textarea id="text" rows="1" data-l="Кажи какво да направим…"></textarea>
     <div id="bar">
       <button type="button" id="attach" data-t="Добави снимка или песен"></button>
+      <button type="button" id="mic" data-t="Говори" aria-pressed="false"></button>
       <div id="mode" role="group" data-l="Клиповете да са"><button type="button" data-q="fast" data-t="Бързо"></button><button type="button" data-q="best" data-t="Качество"></button><i></i><button type="button" id="onetake" aria-pressed="false" data-t="Един кадър"></button><span></span></div>
       <select id="lora" data-l="LoRA"></select>
       <button id="send" class="main" data-t="Прати"></button>
@@ -37,7 +38,8 @@
   <div id="now"></div>
   <div id="strip"><div id="tabs" role="tablist"><button data-k="image" class="on" data-t="Снимки"></button><button data-k="video" data-t="Клипове"></button><button data-k="film" data-t="Филми"></button><button id="join" class="main" hidden data-t="Сглоби филм"></button><button id="folder" data-t="Отвори папката"></button></div><div id="grid"></div></div>
 </section>
+<div id="nd" hidden><canvas width="1400" height="260"></canvas><button type="button" data-l="Спри разговора"><img class="ltr" src="/ui/logo.png" alt=""><img class="hl" src="/ui/logo.png" alt=""><img class="hr" src="/ui/logo.png" alt=""><img class="st" src="/ui/logo.png" alt=""></button><p role="status"></p></div>
 <dialog id="side"><input id="find" type="search" data-l="Търси в разговорите"><div id="chats" data-l="Разговори"></div></dialog>
-<dialog id="set"><div id="setin"><nav id="setnav"><h2 data-t="Настройки"></h2><button data-p="general" data-t="Общи"></button><button data-p="rules_" data-t="Правила"></button><button data-p="cast_" data-t="Герои"></button><button data-p="model" data-t="Модел"></button><button data-p="skills" data-t="Умения"></button><button data-p="tools" data-t="Инструменти"></button><button data-p="setup" data-t="Инсталиране"></button><button id="setclose" class="main" data-t="Затвори"></button></nav><section><p id="setmsg" role="status" hidden></p><div id="setbody"></div></section></div></dialog>
-<script src="/ui/ru.js"></script><script src="/ui/lang.js"></script><script src="/ui/app.js"></script><script src="/ui/settings.js"></script><script src="/ui/effects.js"></script>
+<dialog id="set"><div id="setin"><nav id="setnav"><h2 data-t="Настройки"></h2><button data-p="general" data-t="Общи"></button><button data-p="rules_" data-t="Правила"></button><button data-p="cast_" data-t="Герои"></button><button data-p="model" data-t="Модел"></button><button data-p="voice" data-t="Глас"></button><button data-p="skills" data-t="Умения"></button><button data-p="tools" data-t="Инструменти"></button><button data-p="setup" data-t="Инсталиране"></button><button id="setclose" class="main" data-t="Затвори"></button></nav><section><p id="setmsg" role="status" hidden></p><div id="setbody"></div></section></div></dialog>
+<script src="/ui/ru.js"></script><script src="/ui/lang.js"></script><script src="/ui/app.js"></script><script src="/ui/settings.js"></script><script src="/ui/effects.js"></script><script src="/ui/voice.js"></script>
 </body></html>

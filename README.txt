@@ -14,6 +14,8 @@ START
 
 "Effects" in the menu opens a new conversation with titles, fire, lightning, embers, 3D objects, charts and credits that are drawn with code, without generating.
 
+"Talk" next to the message box lets you speak with the agent. Settings, Voice adds the recognition of speech (0.7 GB) and, if you want it, Noira's voice (3.3 GB, non-commercial use only). Settings, Tools adds the control of the computer with Wingmode. Press Esc twice to stop it.
+
 You never have to open ComfyUI. If you already have the MiniMax H3 models, the program finds them on your disks and asks if it may use them, so they are not downloaded again.
 
 NEEDS

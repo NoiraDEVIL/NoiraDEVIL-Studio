@@ -20,6 +20,7 @@ import titles
 import loras
 import rules
 import song
+import talk
 import update
 
 PORT = int(os.environ.get("STUDIO_PORT", "8195"))
@@ -37,6 +38,14 @@ Finished pictures and clips appear in the chat by themselves, so do not write fi
 
 def api_tools():
     return [{"type": "function", "function": {"name": t["name"], "description": t["description"], "parameters": t["inputSchema"]}} for t in bridge.tools() + song.tools() + web.tools() + titles.tools()]
+
+
+def hands():
+    """What the model can really do on the computer, so that it never says that it did something it cannot do."""
+    if any(x["function"]["name"].startswith("computer__") for x in ext.outside_tools()):
+        return "\nFor anything in another program or on a web site use the computer__ tools (a site: the line open \"https://...\"). Say that something is open, written or sent only after the newest view shows it."
+    return ("\nYou have no tool for other programs, windows and web sites. If the user asks to open or do something there (YouTube, Notepad, a browser), you cannot: never say that you opened or did it. "
+            "Say in one sentence that you cannot do it yet, and that it can be added in Settings, Tools, Use the computer (in Bulgarian: Настройки, Инструменти, Управление на компютъра; in Russian: Настройки, Инструменты, Управление компьютером).")
 
 
 def about_cast():
@@ -99,6 +108,24 @@ def tokens(x):
     return int((len(s) - wide) / 3.4 + wide / 1.9)
 
 
+SPOKEN = "\n\n[Said with the voice, and your answer is read aloud. Do what is asked. Answer in the same language, in one to three short plain sentences without lists, tables or file names. If something important is missing, ask one short question. A word may have been misheard: use the sensible meaning.]"
+
+
+def instructions(s, mode="", asked=""):
+    return (SYSTEM + about_cast() + (f"\nWhat the user wants you to know and follow:\n{s['about']}" if s["about"] else "") + rules.system() + (EFFECTS if mode == "effects" else "") + ext.skill_index(asked) + hands() + time.strftime("\nToday is %Y-%m-%d."))
+
+
+def all_tools():
+    return api_tools() + ([ext.READ] if any(x["on"] for x in ext.skills()) else []) + ext.outside_tools()
+
+
+def read_ahead():
+    brain.read_ahead([{"role": "system", "content": instructions(ext.settings())}, {"role": "user", "content": "Hello"}], all_tools())
+
+
+brain.state["prewarm"] = read_ahead
+
+
 def for_model(messages, room):
     """The newest part of the conversation that fits into the model's memory, cut only at a user message."""
     clean, now = [], max((i for i, m in enumerate(messages) if m["role"] == "user"), default=0)
@@ -108,6 +135,8 @@ def for_model(messages, room):
             x["content"] = (x["content"] + "\n\n" + "\n".join(f"[Attached picture {s['file']}. The vision model sees: {s['text']}]" for s in m["seen"])).strip()
         if i < now and x.get("tool_calls"):  # a finished plan is long and is saved on the disk
             x["tool_calls"] = [song.short_call(k) for k in x["tool_calls"]]
+        if m.get("voice"):
+            x["content"] += SPOKEN
         for n in m.get("songs", []):
             d = song.read(n) or {}
             x["content"] += f"\n\n[Attached song: {n}, {int(d.get('seconds', 0)) // 60}:{int(d.get('seconds', 0)) % 60:02d} long. For a video of it call listen_song first.]"
@@ -187,13 +216,14 @@ def run_turn(cid):
             t["text"] = ""
             t["status"] = "Мисля…" if brain.state["ready"] else "Зареждам модела…"
             s = ext.settings()
-            system = SYSTEM + about_cast() + (f"\nWhat the user wants you to know and follow:\n{s['about']}" if s["about"] else "") + rules.system() + (EFFECTS if c.get("mode") == "effects" else "") + ext.skill_index(next(("" if x.get("songs") else str(x["content"]) for x in reversed(c["messages"]) if x["role"] == "user"), "")) + time.strftime("\nToday is %Y-%m-%d.")
-            tools = api_tools() + ([ext.READ] if any(x["on"] for x in ext.skills()) else []) + ext.outside_tools()
+            system = instructions(s, c.get("mode"), next(("" if x.get("songs") else str(x["content"]) for x in reversed(c["messages"]) if x["role"] == "user"), ""))
+            tools = all_tools()
             room = s["context"] - 3200 - tokens(system) - tokens(tools)
             if room < 1500:
                 raise RuntimeError("Включените умения и инструменти не се побират в паметта на модела. Изключи някои или увеличи паметта от настройките.")
             m = brain.generate([{"role": "system", "content": system}] + for_model(c["messages"], room), tools, delta, lambda: t["stop"],
-                               lambda: t.update(status="Видеокартата прави снимка или клип. Ще отговоря веднага след това."))
+                               lambda: t.update(status="Видеокартата прави снимка или клип. Ще отговоря веднага след това."),
+                               quick=bool(next((x for x in reversed(c["messages"]) if x["role"] == "user"), {}).get("voice")))
             if not m or (t["stop"] and not m["content"]):
                 break
             c["messages"].append(m)
@@ -314,7 +344,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "max-age=86400" if cache else "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' blob: data:; media-src 'self'; style-src 'self' 'unsafe-inline'")
+        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'")
         self.end_headers()
         self.wfile.write(data)
 
@@ -395,7 +425,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(gallery())
             if u.path == "/api/settings":
                 return self.send({"settings": {k: v for k, v in ext.settings().items() if k != "servers"}, "models": ext.models(), "clips": engine.choices("video"), "pictures": engine.choices("image"), "skills": ext.skills(), "local": list(ext.local_skills()),
-                                  "servers": ext.servers(), "atomic": ext.atomic_servers(), "load": {k: ext.LOAD[k] for k in ("name", "done", "total", "error", "on")}})
+                                  "servers": ext.servers(), "atomic": ext.atomic_servers(), "wing": ext.wing(), "voice": talk.view(), "load": {k: ext.LOAD[k] for k in ("name", "done", "total", "error", "on")}})
+            if u.path == "/api/voice":
+                if q.get("warm"):
+                    talk.warm()
+                return self.send(talk.view())
             if u.path == "/api/setup":
                 return self.send(engine.overview())
             if u.path == "/api/rules":
@@ -437,6 +471,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if self.path.startswith("/api/song?"):
                 return self.send({"file": "song:" + add_song(parse_qs(urlparse(self.path).query).get("name", ["song"])[0], raw)})
+            if self.path == "/api/hear":
+                return self.send(talk.hear(raw))
             if self.path == "/api/upload":
                 return self.send({"file": upload(raw)})
             if self.path.startswith("/api/skill/import?"):
@@ -507,6 +543,14 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/server/add":
                 ext.add_server(a)
                 return self.send({"ok": True})
+            if self.path == "/api/say":
+                return self.send(talk.say(str(a.get("text") or "")[:6000], str(a.get("lang") or "")[:2]), "audio/wav")
+            if self.path == "/api/voice/get":
+                talk.get("noira" if a.get("what") == "noira" else "ear")
+                return self.send({"ok": True})
+            if self.path == "/api/server/wing":
+                ext.wing_add()
+                return self.send({"ok": True})
             if self.path == "/api/server/atomic":
                 ext.atomic_servers(a.get("names") or [])
                 return self.send({"ok": True})
@@ -567,6 +611,8 @@ class Handler(BaseHTTPRequestHandler):
                     m = {"role": "user", "content": text or ("Направи видеоклип на тази песен." if songs else "Какво виждаш на снимката?")}
                     if songs:
                         m["songs"] = songs
+                    if a.get("voice"):
+                        m["voice"] = True
                     if files:
                         m["files"] = files
                     if not c["messages"]:
@@ -705,9 +751,11 @@ def watch():
                 apply(ext.settings())
                 ALIVE["foreign"] = brain.foreign_model()
             open_jobs = any(j["state"] in ("waiting", "sent") for j in bridge.load())
-            if time.time() - seen > 300 and not any(t["running"] for t in TURNS.values()) and not open_jobs and not ext.LOAD["on"] and not engine.JOB["on"]:
+            if time.time() - seen > 300 and not any(t["running"] for t in TURNS.values()) and not open_jobs and not ext.LOAD["on"] and not engine.JOB["on"] and not talk.NOW["on"]:
                 brain.stop_model()
                 os._exit(0)
+            if not open_jobs and time.time() - seen < 60 and not ext.LOAD["on"] and not engine.JOB["on"]:
+                talk.keep()
         except Exception:
             traceback.print_exc()
         n += 1

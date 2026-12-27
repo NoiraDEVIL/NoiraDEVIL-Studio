@@ -91,6 +91,7 @@ class Window : Form
     Bitmap sign;
     string say = "", wrong = "";
     WebView2 web;
+    Charm charm;
     bool full, shown;
     FormBorderStyle oldBorder; FormWindowState oldState;
 
@@ -211,7 +212,7 @@ class Window : Form
         if (!ready) { Trouble(Say("The program did not start. Check the internet connection and open it again. The reason is in studio.log, in the folder of the program.", "Програмата не тръгна. Провери интернета и я отвори пак. Причината е в studio.log, в папката на програмата.", "Программа не запустилась. Проверь интернет и открой её снова. Причина в файле studio.log, в папке программы.")); return; }
         CoreWebView2Environment.SetLoaderDllFolderPath(Path.Combine(Start.Here, "lib"));
         Directory.CreateDirectory(data);
-        var env = await CoreWebView2Environment.CreateAsync(null, data, new CoreWebView2EnvironmentOptions());
+        var env = await CoreWebView2Environment.CreateAsync(null, data, new CoreWebView2EnvironmentOptions("--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --autoplay-policy=no-user-gesture-required"));   // the talk goes on while the window is minimised
         web = new WebView2();
         web.DefaultBackgroundColor = BackColor;
         web.Dock = DockStyle.Fill;
@@ -227,7 +228,8 @@ class Window : Form
         c.Settings.AreHostObjectsAllowed = false;
         c.NavigationStarting += (o, a) => { if (!Mine(a.Uri)) { a.Cancel = true; Outside(a.Uri); } };
         c.NewWindowRequested += (o, a) => { a.Handled = true; if (Mine(a.Uri)) c.Navigate(a.Uri); else Outside(a.Uri); };
-        c.PermissionRequested += (o, a) => { if (a.PermissionKind != CoreWebView2PermissionKind.ClipboardRead || !Mine(a.Uri)) a.State = CoreWebView2PermissionState.Deny; };
+        c.PermissionRequested += (o, a) => { bool talk = a.PermissionKind == CoreWebView2PermissionKind.Microphone && Mine(a.Uri); if (talk) a.State = CoreWebView2PermissionState.Allow; else if (a.PermissionKind != CoreWebView2PermissionKind.ClipboardRead || !Mine(a.Uri)) a.State = CoreWebView2PermissionState.Deny; };
+        c.WebMessageReceived += (o, a) => { if (!Mine(a.Source)) return; string t; try { t = a.TryGetWebMessageAsString(); } catch (ArgumentException) { return; } Sign(t); };
         c.ContainsFullScreenElementChanged += (o, a) => Full(c.ContainsFullScreenElement);
         c.ProcessFailed += (o, a) => { if (a.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) BeginInvoke((Action)(() => c.Reload())); };
         c.NavigationCompleted += async (o, a) =>
@@ -248,6 +250,27 @@ class Window : Form
         };
         look.Start();
     }
+
+    void Sign(string t)   // "nd show", "nd hide", "nd speak 0.42" from the page
+    {
+        var p = (t ?? "").Split(' ');
+        if (p.Length < 2 || p[0] != "nd") return;
+        if (p[1] == "hide") { if (charm != null) { charm.Close(); charm.Dispose(); charm = null; } return; }
+        if (charm == null)
+        {
+            if (sign == null) return;
+            float z; using (var g = CreateGraphics()) z = g.DpiX / 96f;
+            charm = new Charm(sign, data, z, Start.Shot != "");
+            charm.Talk = () => Page("ndClick()"); charm.Away = () => Page("ndIcon(false)");
+            charm.Open = () => { if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Show(); Activate(); };
+            charm.Show();
+        }
+        float v = 0;
+        if (p.Length > 2) float.TryParse(p[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v);
+        charm.Set(p[1] == "show" || p[1] == "rest" ? "" : p[1], v);
+    }
+
+    async void Page(string code) { try { await web.CoreWebView2.ExecuteScriptAsync(code); } catch (Exception) { } }
 
     static bool Alive(string url)
     {
@@ -370,8 +393,13 @@ class Window : Form
         await web.CoreWebView2.ExecuteScriptAsync("(async()=>{window.t='no clip here';const j=(await(await fetch('/api/state')).json()).jobs.filter(j=>j.kind==='video'&&j.files.length).pop();if(!j)return;const v=document.createElement('video');v.muted=true;v.src=url('media',j.files[0]);await v.play();setTimeout(()=>window.t='clip plays: '+v.videoWidth+'x'+v.videoHeight+' at '+v.currentTime.toFixed(1)+' s',1500)})().catch(e=>window.t='clip: '+e)");
         await Task.Delay(3500);
         var clip = await web.CoreWebView2.ExecuteScriptAsync("window.t");
+        await web.CoreWebView2.ExecuteScriptAsync("ndIcon(true);tap(new Audio()).then(()=>{if(ear)ear.n.disconnect();readOut('Hello! This is a test of the sign on the desktop.')})");
+        await Task.Delay(3500);
+        string nd = "no sign";
+        if (charm != null) { nd = "sign " + charm.State + " top " + charm.Peak.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " frames " + charm.Frames; using (var b = charm.Frame()) b.Save(Start.Shot + ".sign.png", ImageFormat.Png); }
+        await web.CoreWebView2.ExecuteScriptAsync("stopTalk();ndIcon(false)");
         File.WriteAllText(Start.Shot + ".txt", "OK " + web.CoreWebView2.DocumentTitle + " | runtime " + web.CoreWebView2.Environment.BrowserVersionString + " | " + clip
-            + " | page " + await web.CoreWebView2.ExecuteScriptAsync("[innerWidth,innerHeight,devicePixelRatio,document.querySelectorAll('.idea').length,document.body.dataset.look].join(' ')"));
+            + " | " + nd + " | page " + await web.CoreWebView2.ExecuteScriptAsync("[innerWidth,innerHeight,devicePixelRatio,document.querySelectorAll('.idea').length,document.body.dataset.look].join(' ')"));
         Close();
     }
 }

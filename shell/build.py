@@ -7,4 +7,4 @@ core, forms = (os.path.join(lib, f"Microsoft.Web.WebView2.{n}.dll") for n in ("C
 csc = os.path.join(os.environ["WINDIR"], r"Microsoft.NET\Framework64\v4.0.30319\csc.exe")
 sys.exit(subprocess.run([csc, "/nologo", "/target:winexe", "/platform:x64", "/optimize+", "/out:" + OUT, "/win32icon:" + os.path.join(os.path.dirname(HERE), "ui", "icon.ico"),
     "/win32manifest:" + os.path.join(HERE, "app.manifest"), "/r:" + core, "/r:" + forms, "/r:System.Windows.Forms.dll", "/r:System.Drawing.dll",
-    "/resource:" + core + ",Microsoft.Web.WebView2.Core.dll", "/resource:" + forms + ",Microsoft.Web.WebView2.WinForms.dll", os.path.join(HERE, "Studio.cs")]).returncode)
+    "/resource:" + core + ",Microsoft.Web.WebView2.Core.dll", "/resource:" + forms + ",Microsoft.Web.WebView2.WinForms.dll", os.path.join(HERE, "Studio.cs"), os.path.join(HERE, "Charm.cs")]).returncode)

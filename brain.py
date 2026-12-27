@@ -92,6 +92,8 @@ def take_card():
             stop_model()
             time.sleep(2)
         state["rendering"] = True
+        if state.get("before_render"):
+            state["before_render"]()
     if foreign_model():
         state["rendering"] = False
         return False
@@ -105,7 +107,7 @@ def faster(exe):
     except (OSError, subprocess.SubprocessError):
         can = ""
     n = CONFIG["gpu_layers"]
-    return ((["--fit", "off", "-ngl", str(n)] if n >= 0 else ["--fit-target", "400"] if "--fit-target" in can else [])
+    return ((["--fit", "off", "-ngl", str(n)] if n >= 0 else ["--fit-target", str(state["room"]() if state.get("room") else 400)] if "--fit-target" in can else [])
             + (["--spec-type", "ngram-map-k"] if "--spec-type" in can and "ngram-map-k," in can else []))
 
 
@@ -147,7 +149,21 @@ def card_taken():
     return not running() and (state["rendering"] or comfy_busy())
 
 
-def generate(messages, tools, on_delta, cancelled, waiting):
+def read_ahead(messages, tools):
+    """Lets the model read the long instructions before the first question, so that the first answer is not late."""
+    with LOCK:
+        if not running() or not state["ready"] or state["active"] or state["rendering"]:
+            return
+        state["active"] += 1
+    try:
+        body = json.dumps({"model": NAME, "messages": messages, "tools": tools, "max_tokens": 1}).encode()
+        urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{INNER}/v1/chat/completions", body, {"Content-Type": "application/json"}), timeout=120).read()
+    finally:
+        with LOCK:
+            state["active"] -= 1
+
+
+def generate(messages, tools, on_delta, cancelled, waiting, quick=False):
     """One answer of the model. Streams through on_delta(kind, text) and returns the finished message."""
     while True:
         with LOCK:
@@ -161,7 +177,8 @@ def generate(messages, tools, on_delta, cancelled, waiting):
     c = None
     try:
         start_model()
-        body = json.dumps({"model": NAME, "messages": messages, "tools": tools, "stream": True, "max_tokens": 3000, "temperature": CONFIG["temperature"]}).encode()
+        body = json.dumps({"model": NAME, "messages": messages, "tools": tools, "stream": True, "max_tokens": 3000, "temperature": CONFIG["temperature"],
+                           **({"thinking_budget_tokens": 0, "reasoning_budget_tokens": 0} if quick else {})}).encode()  # quick: somebody waits for a spoken answer
         c = http.client.HTTPConnection("127.0.0.1", INNER, timeout=600)
         c.request("POST", "/v1/chat/completions", body, {"Content-Type": "application/json"})
         r = c.getresponse()

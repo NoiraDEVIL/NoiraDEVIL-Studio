@@ -72,6 +72,16 @@ These are computed, not generated, so the letters are always spelled right and m
 
 ![Ten effects](docs/effects.jpg)
 
+### Talk to it
+
+Press **Talk** and say what you want. When you stop speaking, the agent understands it, does it and answers aloud. If something is missing, it asks you and listens again. It understands 25 European languages, among them English, Bulgarian and Russian.
+
+- **The ND sign on your desktop.** It stands above your other windows and moves when the agent speaks. Drag it where you like. One click opens the studio, two clicks start or stop the conversation.
+- **Noira's voice**, if you want it. Without it, the voices of Windows speak.
+- **Control of the computer**, if you want it. With Wingmode the agent can open programs, click and type for you. It asks on the screen before it starts. Press **Esc twice** to stop it. It reads buttons and text, not pictures, so simple things in ordinary programs work best.
+
+All three are optional and are added with a button in **Settings**. Speech is recognised on your own computer and no recordings are kept.
+
 ## Nine interfaces
 
 One menu at the top changes the whole program. Pick the one that fits your mood. **Sword** is the first one you see, at the top of this page. Here are the other eight:
@@ -134,6 +144,9 @@ For a film, the plan is saved first: story, characters, places and what is true 
 | [FFmpeg](https://ffmpeg.org) | Cuts and joins clips | 0.1 GB |
 | [Bloodshot](https://github.com/anomalyco/bloodshot) | Draws the titles and effects | included |
 | [Geiru Context Suite](https://github.com/roycho87/geiru_context_suite) by Roycho | Keeps faces, light and colour steady in long clips | 0.02 GB |
+| [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | Understands what you say, optional | 0.7 GB |
+| [OmniVoice](https://huggingface.co/k2-fsa/OmniVoice) | Noira's voice, optional, non-commercial use only | 3.3 GB |
+| [Wingmode](https://github.com/fursonek/wingmode) by fursonek | Lets the agent use the computer, optional | 0.02 GB |
 | [NoiraDEVILNodes](https://github.com/NoiraDEVIL/NoiraDEVILNodes) | Our acceleration for Quality mode, optional | separate |
 
 You can switch to another chat model under **Settings, Model**. Any GGUF model that can use tools should work.
@@ -199,6 +212,10 @@ The code is under the [GNU GPL 3.0](LICENSE.txt). The ND logo, the signature, No
 The winged sister in some of the interface art is a character of **@Skyepilled**.
 
 Special thanks to **[Roycho](https://github.com/roycho87)**: the protection that keeps long clips steady is the Geiru Context Suite (GPL-3.0), downloaded from its own page. The way two parts are handed over also uses ideas from [H3 Motion Context](https://github.com/NikoDemon80/ComfyUI-H3-Motion-Context) by NikoDemon80.
+
+Control of the computer is [Wingmode](https://github.com/fursonek/wingmode) by **[fursonek](https://github.com/fursonek)** (Apache-2.0), downloaded from its own page.
+
+Speech is understood by Parakeet of NVIDIA (CC BY 4.0) with sherpa-onnx (Apache-2.0). Noira speaks with OmniVoice of k2-fsa. Its model is CC BY-NC, so her spoken voice is **not for commercial use**, and its sound part comes under the Boson Higgs Audio 2 Community License.
 
 Thanks to everyone behind the projects in [What it uses](#what-it-uses). The programs and models that the installer downloads have their own licences. MiniMax H3 uses the MiniMax H3 Community License: read it before commercial use.
 
