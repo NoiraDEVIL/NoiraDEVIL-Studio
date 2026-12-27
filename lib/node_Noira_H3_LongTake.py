@@ -4,7 +4,9 @@ Keep Latent   stores a finished clip exactly as the model made it.
 Long Take     starts the next clip from the end of the one before, without going through a video file, and holds
               contrast, colour and fine detail at the level of the first clip, so the picture does not burn
               a little more with every part. The idea of clamping the statistics to the first clip comes from the
-              research notes of ComfyUI-H3-Continuity-Studio (MIT); this is a small implementation of its own.
+              research notes of ComfyUI-H3-Continuity-Studio (MIT); this is a small implementation of its own. Leaving out the last
+              17 frames of the clip before, which come out a little weaker, and the soft handover of the sound are ideas
+              of Roycho and NikoDemon80 (ComfyUI-H3-Motion-Context).
 """
 import math
 import os
@@ -75,32 +77,72 @@ class NoiraH3KeepLatent:
         return (samples,)
 
 
+class NoiraH3StoredLatent:
+    """A clip that Keep Latent has stored."""
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"name": ("STRING", {"default": "take_1"})}}
+    RETURN_TYPES, FUNCTION, CATEGORY = ("LATENT",), "go", "NoiraDEVIL/H3 Long Take"
+
+    @classmethod
+    def IS_CHANGED(cls, name):
+        return str(os.path.getmtime(place(name))) if os.path.isfile(place(name)) else "none"
+
+    def go(self, name):
+        d = load_file(place(name))
+        return ({"samples": comfy.nested_tensor.NestedTensor((d["video"], d["audio"]))},)
+
+
 class NoiraH3LongTake:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {"model": ("MODEL",), "latent": ("LATENT",), "before": ("STRING", {"default": "take_1"}), "first": ("STRING", {"default": "take_1"}),
                              "held_steps": ("INT", {"default": 12, "min": 2, "max": 42, "tooltip": "12 steps = 39 frames"}),
-                             "strength": ("FLOAT", {"default": 0.7, "min": 0.0, "max": 1.0, "step": 0.05})}}
+                             "strength": ("FLOAT", {"default": 0.7, "min": 0.0, "max": 1.0, "step": 0.05})},
+                "optional": {"drop_steps": ("INT", {"default": 0, "min": 0, "max": 10, "step": 5, "tooltip": "5 = the last 17 frames of the clip before are left out and made again. Cut them from the finished clip before."}),
+                             "sound_release": ("INT", {"default": 0, "min": 0, "max": 24, "tooltip": "How softly the old sound hands over to the new one. Needs drop_steps."}),
+                             "end_on": ("STRING", {"default": "", "tooltip": "The part ends on the same held second as the end of this stored clip, so that the next part can start from it again. Nothing is passed on from part to part, so nothing can wear out."}),
+                             "fresh_sound": ("BOOLEAN", {"default": False, "tooltip": "Starts every part from the quiet opening of the first clip instead of the end of the last one, so the sound cannot get louder and duller from part to part. Nobody may speak in the first second of the first clip or at the joins."})}}
     RETURN_TYPES, FUNCTION, CATEGORY = ("MODEL", "LATENT"), "go", "NoiraDEVIL/H3 Long Take"
 
     @classmethod
     def IS_CHANGED(cls, before, first, **k):
         return "|".join(str(os.path.getmtime(place(n))) if os.path.isfile(place(n)) else "none" for n in (before, first))
 
-    def go(self, model, latent, before, first, held_steps, strength):
+    def go(self, model, latent, before, first, held_steps, strength, drop_steps=0, sound_release=0, fresh_sound=False, end_on=""):
         v, a = [x.clone() for x in latent["samples"].unbind()[:2]]
-        old, root = load_file(place(before)), load_file(place(first))["video"]
+        old, start = load_file(place(before)), load_file(place(first))
+        root, quiet = start["video"], start["audio"]
         ov, oa, n = old["video"], old["audio"], held_steps
         if ov.shape[1] != v.shape[1] or ov.shape[3:] != v.shape[3:]:
             raise ValueError("The clip before has another picture size: %s and %s" % (tuple(ov.shape), tuple(v.shape)))
-        if (ov.shape[2] - n) % 5:
+        if (ov.shape[2] - n - drop_steps) % 5:
             raise ValueError("The held part must begin on a whole 17-frame block (use 12, 22 or 32 steps)")
         frames = sum((1, 4, 4, 4, 4)[i % 5] for i in range(n))
         ticks = round(frames * 5 / 3)
+        end = ov.shape[2] - drop_steps
+        ov, late = ov[:, :, :end], oa
+        if drop_steps:  # the sound under the dropped frames goes too; a little of it is used for the handover
+            total = sum((1, 4, 4, 4, 4)[i % 5] for i in range(end))
+            oa = oa[..., :round(total * 5 / 3)]
         v[:, :, :n], a[..., :ticks] = ov[:, :, -n:].to(v), oa[..., -ticks:].to(a)
         mv, ma = torch.ones_like(v), torch.ones_like(a)
         mv[:, :, :n], ma[..., :ticks] = 0, 0
+        if fresh_sound:
+            a[..., :ticks] = quiet[..., :ticks].to(a)
+        r = 0 if fresh_sound else min(sound_release, late.shape[-1] - oa.shape[-1])
+        if r > 0:
+            a[..., ticks:ticks + r] = late[..., oa.shape[-1]:oa.shape[-1] + r].to(a)
+            ma[..., ticks:ticks + r] = (torch.arange(r).to(ma) + 1) / (r + 1)
+        if end_on:
+            goal = load_file(place(end_on))["video"]
+            goal = goal[:, :, :goal.shape[2] - 5][:, :, -n:]
+            if (v.shape[2] - n) % 5:
+                raise ValueError("The end must begin on a whole 17-frame block")
+            v[:, :, -n:], mv[:, :, -n:] = goal.to(v), 0
+            a[..., -ticks:], ma[..., -ticks:] = quiet[..., :ticks].to(a), 0
         out = dict(latent, samples=comfy.nested_tensor.NestedTensor((v, a)), noise_mask=comfy.nested_tensor.NestedTensor((mv, ma)))
+        out["geiru_held_latents"] = list(range(n))  # Geiru Context Suite, if it is there, asks which steps are held
         if strength <= 0:
             return (model, out)
         shape, cut = v.shape, math.prod(v.shape[1:])
@@ -121,5 +163,40 @@ class NoiraH3LongTake:
         return (m, out)
 
 
-NODE_CLASS_MAPPINGS = {"NoiraH3KeepLatent": NoiraH3KeepLatent, "NoiraH3LongTake": NoiraH3LongTake}
-NODE_DISPLAY_NAME_MAPPINGS = {"NoiraH3KeepLatent": "NoiraDEVIL H3 Keep Latent", "NoiraH3LongTake": "NoiraDEVIL H3 Long Take"}
+class NoiraH3TailOut:
+    """The frames that the next clip will hold, as a short clip of their own, so that the full model can clean them."""
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"name": ("STRING", {"default": "take_1"}), "held_steps": ("INT", {"default": 7, "min": 2, "max": 42}), "drop_steps": ("INT", {"default": 5, "min": 0, "max": 10, "step": 5})}}
+    RETURN_TYPES, FUNCTION, CATEGORY = ("LATENT",), "go", "NoiraDEVIL/H3 Long Take"
+
+    @classmethod
+    def IS_CHANGED(cls, name, **k):
+        return str(os.path.getmtime(place(name))) if os.path.isfile(place(name)) else "none"
+
+    def go(self, name, held_steps, drop_steps):
+        d = load_file(place(name))
+        end = d["video"].shape[2] - drop_steps
+        v = d["video"][:, :, end - held_steps:end]
+        frames = sum((1, 4, 4, 4, 4)[i % 5] for i in range(held_steps))
+        a = torch.zeros(*d["audio"].shape[:-1], round(frames * 5 / 3))
+        return ({"samples": comfy.nested_tensor.NestedTensor((v.contiguous(), a)), "noise_mask": comfy.nested_tensor.NestedTensor((torch.ones_like(v), torch.ones_like(a)))},)
+
+
+class NoiraH3TailIn:
+    """Puts the cleaned frames back and stores the clip under a new name."""
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"samples": ("LATENT",), "name": ("STRING", {"default": "take_1"}), "save_as": ("STRING", {"default": "take_1c"}), "drop_steps": ("INT", {"default": 5, "min": 0, "max": 10, "step": 5})}}
+    RETURN_TYPES, FUNCTION, OUTPUT_NODE, CATEGORY = ("LATENT",), "go", True, "NoiraDEVIL/H3 Long Take"
+
+    def go(self, samples, name, save_as, drop_steps):
+        d, v = load_file(place(name)), samples["samples"].unbind()[0].detach().float().cpu()
+        end = d["video"].shape[2] - drop_steps
+        d["video"][:, :, end - v.shape[2]:end] = v
+        save_file({k: x.contiguous() for k, x in d.items()}, place(save_as))
+        return (samples,)
+
+
+NODE_CLASS_MAPPINGS = {"NoiraH3KeepLatent": NoiraH3KeepLatent, "NoiraH3StoredLatent": NoiraH3StoredLatent, "NoiraH3LongTake": NoiraH3LongTake, "NoiraH3TailOut": NoiraH3TailOut, "NoiraH3TailIn": NoiraH3TailIn}
+NODE_DISPLAY_NAME_MAPPINGS = {"NoiraH3KeepLatent": "NoiraDEVIL H3 Keep Latent", "NoiraH3StoredLatent": "NoiraDEVIL H3 Stored Latent", "NoiraH3LongTake": "NoiraDEVIL H3 Long Take"}

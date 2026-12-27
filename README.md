@@ -133,6 +133,7 @@ For a film, the plan is saved first: story, characters, places and what is true 
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) | Runs the chat and vision models | 0.8 GB |
 | [FFmpeg](https://ffmpeg.org) | Cuts and joins clips | 0.1 GB |
 | [Bloodshot](https://github.com/anomalyco/bloodshot) | Draws the titles and effects | included |
+| [Geiru Context Suite](https://github.com/roycho87/geiru_context_suite) by Roycho | Keeps faces, light and colour steady in long clips | 0.02 GB |
 | [NoiraDEVILNodes](https://github.com/NoiraDEVIL/NoiraDEVILNodes) | Our acceleration for Quality mode, optional | separate |
 
 You can switch to another chat model under **Settings, Model**. Any GGUF model that can use tools should work.
@@ -196,6 +197,8 @@ The program is plain Python with no packages to install, plus a small window in 
 The code is under the [GNU GPL 3.0](LICENSE.txt). The ND logo, the signature, Noira and the character art belong to their creators and are not part of that licence.
 
 The winged sister in some of the interface art is a character of **@Skyepilled**.
+
+Special thanks to **[Roycho](https://github.com/roycho87)**: the protection that keeps long clips steady is the Geiru Context Suite (GPL-3.0), downloaded from its own page. The way two parts are handed over also uses ideas from [H3 Motion Context](https://github.com/NikoDemon80/ComfyUI-H3-Motion-Context) by NikoDemon80.
 
 Thanks to everyone behind the projects in [What it uses](#what-it-uses). The programs and models that the installer downloads have their own licences. MiniMax H3 uses the MiniMax H3 Community License: read it before commercial use.
 

@@ -177,7 +177,7 @@ def start_comfy():
         if own_models:
             cmd += ["--extra-model-paths-config", own_models]
         give_nodes(d)
-        ours = [n for n in ("NoiraDEVILNodes", "H3-Optimizations", "Noira_H3_LongTake") if os.path.isdir(os.path.join(d, "ComfyUI", "custom_nodes", n))]
+        ours = [n for n in ("NoiraDEVILNodes", "H3-Optimizations", "Noira_H3_LongTake", GUARD[0]) if os.path.isdir(os.path.join(d, "ComfyUI", "custom_nodes", n))]
         if ours:
             cmd += ["--whitelist-custom-nodes", *ours, "--reserve-vram", "0", "--fast-disk", "--async-offload", "2", "--disable-comfy-compiler", "--disable-cuda-graphs"]
         log = open(os.path.join(HERE, "comfy.log"), "w", encoding="utf-8")
@@ -274,6 +274,15 @@ def whole(folder, *names):
     return bool(p) and check.sound(p)
 
 
+# Protection for long clips by Roycho (GPL-3.0). It is taken from its own page, in exactly the version that was tested.
+GUARD = ("geiru_context_suite", "1dab20732515d545746be38e52ae02625c1ed39b", "9cf82f29f4f239c87831e9488461655cfc0373320e7efb2984225970f3b9bfd7")
+
+
+def guard_here():
+    d = comfy_dir()
+    return bool(d) and os.path.isfile(os.path.join(d, "ComfyUI", "custom_nodes", GUARD[0], "__init__.py"))
+
+
 def parts():
     """Every part: is it here and whole, and if not, what has to be downloaded (address, place, GB)."""
     import ext
@@ -300,18 +309,25 @@ def parts():
         {"id": "video", "name": "Модел за клипове с говор", "ok": whole("diffusion_models", *VIDEO) and whole("vae", *VVAE) and whole("vae", *AVAE) and whole("loras", *TURBO), "get": [
             (ORG + "diffusion_models/" + VIDEO[1], os.path.join(m, "diffusion_models"), 20.97), (ORG + "vae/" + VVAE[0], os.path.join(m, "vae"), 5.21),
             (ORG + "vae/" + AVAE[0], os.path.join(m, "vae"), 0.61), (HF + "Kijai/MiniMax-H3_comfy/resolve/main/loras/pi-H3/" + TURBO[0], os.path.join(m, "loras"), 0.58)]},
+        {"id": "guard", "name": "Защита за дълги клипове (Geiru Context Suite от Roycho)", "ok": guard_here(), "soft": True, "get": [
+            (gh + "roycho87/geiru_context_suite/archive/" + GUARD[1] + ".zip", "node:" + GUARD[0], 0.024)]},
     ]
+
+
+def complete():
+    """Everything that is needed is here. A soft part only makes something better."""
+    return all(p["ok"] or p.get("soft") for p in parts())
 
 
 def missing_files(p):
     if p["ok"]:
         return []
-    return [g for g in p["get"] if g[1].startswith(("zip:", "7z:")) or not have(os.path.basename(g[0]))]
+    return [g for g in p["get"] if g[1].startswith(("zip:", "7z:", "node:")) or not have(os.path.basename(g[0]))]
 
 
 def overview():
     out = [{"id": p["id"], "name": p["name"], "ok": p["ok"], "gb": round(sum(g[2] for g in missing_files(p)), 2)} for p in parts()]
-    return {"parts": out, "hardware": hardware(), "ready": all(p["ok"] for p in out), "job": status(), "check": LAST["check"], "test": LAST["test"], "begun": begun(), "search": finder.STATE}
+    return {"parts": out, "hardware": hardware(), "ready": complete(), "job": status(), "check": LAST["check"], "test": LAST["test"], "begun": begun(), "search": finder.STATE}
 
 
 def begun():
@@ -517,6 +533,8 @@ def unpack(kind, archive, where):
             shutil.copytree(src, dst, dirs_exist_ok=True) if os.path.isdir(src) else shutil.copyfile(src, dst)
         shutil.rmtree(tmp, ignore_errors=True)
         return
+    if kind == "node":
+        return add_node(archive)
     os.makedirs(where, exist_ok=True)
     with zipfile.ZipFile(archive) as z:  # only the programs, without folders
         for i in z.infolist():
@@ -524,6 +542,30 @@ def unpack(kind, archive, where):
             if n.lower().endswith((".exe", ".dll")):
                 with z.open(i) as a, open(os.path.join(where, n), "wb") as b:
                     shutil.copyfileobj(a, b, 1 << 20)
+
+
+def add_node(archive):
+    """Puts the protection for long clips into ComfyUI, only if its code is exactly the tested one."""
+    top, s = os.path.join(comfy_dir(), "ComfyUI", "custom_nodes"), hashlib.sha256()
+    with zipfile.ZipFile(archive) as z:
+        names = [n for n in z.namelist() if not n.endswith("/") and ".." not in n and ":" not in n and "/" in n]
+        for n in sorted(n for n in names if n.endswith(".py")):
+            s.update(n.split("/", 1)[1].encode() + b"\0" + z.read(n).replace(b"\r\n", b"\n"))
+        if s.hexdigest() != GUARD[2]:
+            note("wrong code", os.path.basename(archive))
+            raise Trouble("Файлът не се свали правилно. Натисни пак.")
+        tmp, out = os.path.join(top, GUARD[0] + ".new"), os.path.join(top, GUARD[0])
+        shutil.rmtree(tmp, ignore_errors=True)
+        for n in names:
+            rest = n.split("/", 1)[1]
+            if rest.startswith(("media/", "example_workflows/", ".")):
+                continue
+            to = os.path.join(tmp, *rest.split("/"))
+            os.makedirs(os.path.dirname(to), exist_ok=True)
+            with open(to, "wb") as f:
+                f.write(z.read(n))
+    if not os.path.exists(out):
+        os.replace(tmp, out)
 
 
 def own(id_):
@@ -560,7 +602,7 @@ def bring(force=()):
     """Downloads and unpacks everything that is missing or broken. force: parts that are taken again although they are here."""
     todo = []
     for p in parts():
-        files = p["get"] if p["id"] in force and p["get"][0][1].startswith(("zip:", "7z:")) else missing_files(p)
+        files = p["get"] if p["id"] in force and p["get"][0][1].startswith(("zip:", "7z:", "node:")) else missing_files(p)
         todo += [(p["name"], *g) for g in files]
     left = sum(g[3] for g in todo)
     JOB.update(all=left, before=0.0)
@@ -571,7 +613,21 @@ def bring(force=()):
     for name, url, place, gb in todo:
         JOB.update(part=name, size=gb)
         base = os.path.basename(url)
-        if place.startswith(("zip:", "7z:")):
+        if place.startswith("node:"):  # everything works without it, so it never stops the installation
+            arc = os.path.join(ENG, "downloads", base)
+            try:
+                fetch(url, arc)
+                unpack("node", arc, "")
+            except (Trouble, OSError, zipfile.BadZipFile) as e:
+                if JOB["stop"]:
+                    raise
+                note("without the protection for long clips:", e)
+            if os.path.isfile(arc):
+                os.remove(arc)
+            JOB["before"] += gb
+            JOB["size"] = 0.0
+            continue
+        if place.startswith(("zip:", "7z:", "node:")):
             kind, sub = place.split(":", 1)
             arc = os.path.join(ENG, "downloads", base)
             if not os.path.isfile(arc):

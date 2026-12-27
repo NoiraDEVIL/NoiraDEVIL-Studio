@@ -107,6 +107,8 @@ def load(g, key, name):
 
 
 OVERLAP = 39  # frames of the clip before that a continuing clip starts with
+WEAK = 17  # with the protection of Geiru Context Suite: so many of them, the last and weakest, are left out of the clip before and made again
+GUARD = ("NoiraH3StoredLatent", "H3ClownContextNoise", "H3ClownKeyframe", "GeiruKeystoneAttention")  # by Roycho: every part of a long clip is pulled back to the first frame of the first one
 
 
 def shot_middles(a):
@@ -223,6 +225,15 @@ def video_graph(prompt, refs, first, seconds, prefix, m, have, best=False, tail=
     if take.get("before"):  # straight from the model's own result, held at the light and contrast of the first clip
         g["long"] = {"class_type": "NoiraH3LongTake", "inputs": {"model": g["guide"]["inputs"]["model"], "latent": ["cond", 1], "before": take["before"], "first": take["first"], "held_steps": 12, "strength": 0.7}}
         g["guide"]["inputs"]["model"], g["run"]["inputs"]["latent_image"] = ["long", 0], ["long", 1]
+        if take.get("guard"):
+            g["long"]["inputs"].update(held_steps=7, drop_steps=5, sound_release=12)
+            g["root"] = {"class_type": "NoiraH3StoredLatent", "inputs": {"name": take["first"]}}
+            g["soft"] = {"class_type": "H3ClownContextNoise", "inputs": {"latent": ["long", 1], "enabled": True, "strength": 1.0, "fade": "linear", "skip_first": True, "model": ["long", 0]}}
+            g["key"] = {"class_type": "H3ClownKeyframe", "inputs": {"latent": ["soft", 0], "enabled": True, "placement": "keystone front", "source_clip": 1, "keyframe": ["root", 0],
+                        "latent_folder": "", "front_late_lock": 0, "back_late_lock": 0, "model": ["soft", 1]}}
+            g["pull"] = {"class_type": "GeiruKeystoneAttention", "inputs": {"model": ["key", 1], "latent": ["key", 0], "balance": 10.0, "block_mode": "lighting blocks", "blocks": "31-33, 36-44, 47",
+                         "head_chunks": 0, "enabled": True, "take_from": "context slice"}}
+            g["guide"]["inputs"]["model"], g["run"]["inputs"]["latent_image"] = ["pull", 0], ["key", 0]
     if take.get("keep"):
         g["keep"] = {"class_type": "NoiraH3KeepLatent", "inputs": {"samples": ["run", 0], "name": take["keep"]}}
     if m["flow"]:

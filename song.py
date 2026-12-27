@@ -204,16 +204,21 @@ def sections(lines, dur):
 
 
 # ---------- the tools of the agent ----------
-RULES = """How to make a music video (these are all the rules, no skill is needed):
+RULES = """How to make a music video (the short rules; the skill about music videos has more):
 1. The words tell what happens. Find the story in them: who wants what, what goes wrong, how it ends. Show it in pictures, in the order of the song. What a line says and what the picture shows belong together, but do not only repeat the words: show what is before, behind or after them.
-2. Mix two kinds of scenes: the singer sings (sings = the character), and the story goes on (sings = none, lips closed). In the choruses the singer mostly sings, in the verses mostly the story is shown. Never more than two singing scenes in a row in the same place. A scene with music only never has singing.
+2. Mix two kinds of scenes: the singer sings (sings = the character), and the story goes on (sings = none, lips closed). A real music video is a mix: about 4 of 10 scenes sing, 3 of 10 dance with closed lips (whole body, one movement that ends in a pose), 3 of 10 are story and close details. Every chorus has a singing face and a dance. Never more than two singing scenes in a row in the same place. A scene with music only never has singing.
 3. The loudest part gets the biggest picture. The first scene shows the place, the last one the answer.
 4. Use 2 to 5 places and come back to them. Each place: one or two sentences with the time of day, one main light and the big things that stand there.
 5. In every scene one clear action with a beginning and an end. Neighbouring scenes differ in distance and camera move. close-up for feelings, wide for places and big actions.
 6. A person who is not a saved character: give a short first name and one fixed look in 'people' once (age, hair, eyes, clothes with colours, one special mark). In the actions write only the name, the program puts the look in. The same for a big thing like a ship.
 7. In a singing scene the singer sings and does nothing difficult: she stands, walks, turns or holds something. What others do belongs into a scene without singing.
 8. A saved thing, like a sword, goes into 'prop' in every scene where it is seen.
-9. No written words in the picture, nobody looks into the camera, no white flashes."""
+9. No written words in the picture, nobody looks into the camera, no white flashes.
+10. One picture idea that belongs only to this song comes back three to five times and changes each time. A thing that has nothing to do with the words is left out.
+11. A singing face is seen from the front, close or medium, never from the side or from behind. After the line say what the singer does with closed lips.
+12. Cause and result are two scenes. Write what is seen at the end ("the cup lies broken on the floor"), not the way to it.
+13. Dancing: step touch, shoulder hits, arm sweeps, hand signs, a frozen pose. No full spins, flips or hands over the face. The same gesture in every chorus.
+14. The song decides the feelings: teasing, proud, crazy, happy, angry, hurt, whatever the line says, at least four different ones in a video. Every face has one that changes once. Do not name it only, say what eyes, brows and mouth do: "one brow goes up, a corner of her mouth lifts". It grows towards the last chorus."""
 LANG = {"en": "English", "bg": "Bulgarian", "ru": "Russian", "de": "German", "fr": "French", "es": "Spanish", "it": "Italian", "pt": "Portuguese", "ja": "Japanese", "ko": "Korean", "zh": "Chinese", "tr": "Turkish", "pl": "Polish", "uk": "Ukrainian", "el": "Greek"}
 PLANS = "_plans"
 LEAD = 12  # frames before a scene that are made and cut off: a clip begins in the pose of its look picture
@@ -245,8 +250,10 @@ def tools():
                  **({"prop": {"type": "string", "enum": ["none", *cast.things()]}} if cast.things() else {}),
                  "sings": {**person, "description": "Who sings the words of this scene in the picture, or none."},
                  "camera": {"type": "string", "enum": list(bridge.CAMERAS)}, "move": {"type": "string", "enum": list(bridge.MOVES)}, "angle": {"type": "string", "enum": list(bridge.ANGLES)},
-                 "action": {"type": "string", "description": "In English, 1 or 2 sentences: who is left and right, one clear action, where they look and how it ends."}},
-                 "required": ["n", "place", "who", "sings", "camera", "action"]}}},
+                 "action": {"type": "string", "description": "In English, 1 or 2 sentences: who is left and right, one clear action, where they look and how it ends."},
+                 "kind": {"type": "string", "enum": ["sing", "dance", "story"], "description": "What the scene is for. Mix them, every chorus has sing and dance."},
+                 "face": {"type": "string", "description": "In English, the feeling as eyes, brows, mouth and breath do it, first and then: 'first her brows are pulled down, then one corner of her mouth lifts'. Only for a picture without a face: none."}},
+                 "required": ["n", "place", "who", "kind", "sings", "camera", "action", "face"]}}},
              "required": ["title", "scenes"]}},
         {"name": "make_music_video", "description": "Last step, only after the user has read the plan and said yes: makes the scenes and puts them under the song. It may be a part of the song, for example first 4 and last 9." + saved,
          "inputSchema": {"type": "object", "properties": {"title": {"type": "string"}, "first": {"type": "integer"}, "last": {"type": "integer"}}, "required": ["title"]}}]
@@ -335,13 +342,19 @@ def plan_music_video(a):
         act = cast.line(s.get("action"), 700)
         if len(act) < 15 or s.get("camera") not in bridge.CAMERAS:
             return f"Scene {n}: action needs a full sentence and camera must be one of {', '.join(bridge.CAMERAS)}.", True
-        new[str(n)] = {"place": str(s["place"]), "who": who, "sings": sings if sec[n]["sung"] else "none", "camera": s["camera"],
+        face = cast.line(s.get("face"), 300)
+        if (who or sings != "none") and len(face) < 15:
+            return f"Scene {n}: say in 'face' what the eyes, brows and mouth do, first and then. Not only the name of a feeling.", True
+        kind = s["kind"] if s.get("kind") in ("sing", "dance", "story") else "sing" if sings != "none" else "story"
+        new[str(n)] = {"kind": kind, "face": face if len(face) >= 15 else "", "place": str(s["place"]), "who": who, "sings": sings if sec[n]["sung"] else "none", "camera": s["camera"],
                        "move": s["move"] if s.get("move") in bridge.MOVES else "", "angle": s["angle"] if s.get("angle") in bridge.ANGLES else "", "action": act, "prop": s["prop"] if s.get("prop") in cast.things() else "none"}
     if bridge.BLOCKED.search(json.dumps([p["story"], p["places"], p["people"], new])):
         return "No sexual clips and no minors. Change the scene.", True
-    if bad := rules.forbidden(p["story"], p["places"], p["people"], [x["action"] for x in new.values()]):
+    if bad := rules.forbidden(p["story"], p["places"], p["people"], [x["action"] + " " + x["face"] for x in new.values()]):
         return bad, True
+    asked = any(x.get("asked") for x in p["scenes"].values())
     p["scenes"].update(new)
+    dull = "" if [n for n in sec if str(n) not in p["scenes"]] or asked else mixed(p["scenes"])
     with LOCK:
         all_ = read(PLANS) or {}
         all_.pop(title, None)
@@ -350,9 +363,29 @@ def plan_music_video(a):
     left = [n for n in sec if str(n) not in p["scenes"]]
     if left:
         return f"Saved. Still without a picture: scenes {', '.join(map(str, left))}. Call plan_music_video again with title '{title}' for the next ones, with only title, song, style, a one-word story and the new scenes (the story, people and places are remembered), or stop here if the user only wants a part.", False
+    if dull:
+        return f"The plan is saved, but it is not a real music video yet: {dull} Change some scenes with plan_music_video, same title, only the scenes that change.", False
     mins = round(len(sec) * 4.5)
     return (f"The whole plan '{title}' is saved: {len(sec)} scenes, about {mins // 60} h {mins % 60} min to make. Now tell the user in their language, briefly: the story, which parts are sung in the picture, and how long it takes. "
             "Ask if you should start with the whole song or first with a part of 3 or 4 scenes as a test. Do not call make_music_video before the user answers."), False
+
+
+def mixed(scenes):
+    """What is missing in the mix of singing, dancing and story, or an empty text. Only said once per plan, so the user's own wish wins."""
+    k = [scenes[n].get("kind") for n in sorted(scenes, key=int)]
+    if len(k) < 8 or not all(k) or any(x.get("asked") for x in scenes.values()):
+        return ""
+    for x in scenes.values():
+        x["asked"] = True
+    out = []
+    if k.count("dance") < len(k) / 6:
+        out.append("there is almost no dancing.")
+    if k.count("sing") < len(k) / 5:
+        out.append("the singing face is hardly seen.")
+    three = next((i + 1 for i in range(len(k) - 2) if k[i] == k[i + 1] == k[i + 2]), 0)
+    if three:
+        out.append(f"from scene {three} on, three scenes in a row are of the same kind ({k[three - 1]}).")
+    return " ".join(out)
 
 
 def with_looks(text, people):
@@ -406,6 +439,10 @@ def make_music_video(a):
             sings = x["sings"] if s["sung"] else "none"
             words = re.sub(r"[<>\[\]]", "", s["sung"].replace(" / ", " "))
             act = with_looks(x["action"], p.get("people", {}))
+            if x.get("face"):
+                act = act.rstrip(". ") + ". The face shows it, small and real: " + x["face"].rstrip(". ") + "."
+            if x.get("kind") == "dance":
+                act += " The dance is one clear movement on the beat, with the whole body, and ends in a still pose."
             thing = x.get("prop", "none")
             if thing != "none" and x["who"] and not re.search(rf"\b{re.escape(cast.things()[thing]['name'])}\b", act, re.I):  # a thing that no sentence names is not drawn
                 act = act.rstrip(".") + f". {cast.people()[x['who'][0]]['name']} holds the {cast.things()[thing]['name'].lower()} in one hand the whole time."

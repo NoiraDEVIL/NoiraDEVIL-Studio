@@ -57,3 +57,4 @@ const T=(s,v)=>{const d=lang==='en'?EN:lang==='ru'?RU:null;let r=d&&Object.hasOw
 function paint(){document.documentElement.lang=lang;
   document.querySelectorAll('[data-t]').forEach(e=>e.textContent=T(e.dataset.t));
   document.querySelectorAll('[data-l]').forEach(e=>{const t=T(e.dataset.l);e.title=t;e.setAttribute('aria-label',t);if('placeholder' in e)e.placeholder=t})}
+Object.assign(EN,{"Защита за дълги клипове (Geiru Context Suite от Roycho)": "Protection for long clips (Geiru Context Suite by Roycho)", "Липсва. Всичко работи и без него, само дългите клипове са по-слаби.": "Missing. Everything works without it, only long clips are weaker."});

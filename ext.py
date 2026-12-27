@@ -234,6 +234,8 @@ def skill_index(asked=""):
     """The list for the model. asked: what the user just wrote; a skill whose words are in it is named as the first step."""
     on = [s for s in skills() if s["on"]]
     now = [s["id"] for s in on if s["words"] and re.search(rf"\b(?:{s['words']})", asked, re.I)]
+    if "musicvideo" in now and not re.search(r"lyrics?|лирик|текст", asked, re.I):  # a video for a song that is already there
+        now = [x for x in now if x != "songs"]
     return "" if not on else "\nInstalled skills. When the request fits one, or the user writes /name, call read_skill first and follow it:\n" + "\n".join(f"- {s['id']}: {s['description'][:160]}" for s in on) + (
         "\nThis request needs: " + ", ".join(now) + ". If you have not read it in this conversation, call read_skill for it first, before any other tool." if now else "")
 

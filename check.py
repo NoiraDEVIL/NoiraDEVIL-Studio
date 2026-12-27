@@ -295,7 +295,9 @@ def test(say=lambda title: None):
         out.append(item(id_, title, "stop" if bad else "ok", text or good, link, fix if bad else ""))
     for p in engine.parts():
         say(p["name"])
-        if not p["ok"]:
+        if not p["ok"] and p.get("soft"):
+            out.append(item(p["id"], p["name"], "warn", "Липсва. Всичко работи и без него, само дългите клипове са по-слаби.", fix=p["id"]))
+        elif not p["ok"]:
             out.append(item(p["id"], p["name"], "stop", "Липсва или е повреден. Ще го сваля отново." if p["get"] else "Липсва.", fix=p["id"]))
         elif p["id"] == "ffmpeg":
             add("ffmpeg", p["name"], program([engine.ffmpeg(), "-version"], "ffmpeg version"), "ffmpeg")

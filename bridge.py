@@ -375,7 +375,7 @@ def video_prompt(a, refs, tail="", look_pics=(), same_place=True):
     if a.get("one_take"):  # everything in one shot of one camera
         body = [f"[Shot 1] {CAMERAS[shots[0]['camera']].capitalize()}{ANGLES[shots[0].get('angle') or 'eye']}. The whole video is one single continuous take: no cut and no change of angle."
                 + (" The take goes on without a break from the moment before: the same camera, places, poses, light and movement. For the first two seconds nobody speaks." if tail else "")
-                + "".join(" " + one_take_part(x) for x in body) + " " + MOVES[shots[0].get("move") or "still"]]
+                + "".join(" " + one_take_part(x) for x in body) + " " + MOVES[shots[0].get("move") or "still"] + " Every line is spoken only once. In the last second nobody speaks and all lips are closed."]
         keeps = [re.sub(r", \[Shot [23]\]", "", k) for k in keeps]
     look = ("The target video is a photorealistic live-action feature film with real actors, natural matte skin texture with fine pores, real fabric and metal and soft even light. The acting is small and natural."
             if a["style"] == "photo" else
@@ -457,7 +457,8 @@ def finish_films():
         elif len(good) > 1:
             try:
                 kept = {j["id"] for j in good}
-                out = join_files([job_file(j) for j in good], title, None, [j.get("trim", 0) if j.get("after") in kept else 0 for j in good])
+                out = join_files([job_file(j) for j in good], title, None, [j.get("trim", 0) if j.get("after") in kept else 0 for j in good],
+                                 [next((x.get("weak", 0) for x in good if x.get("after") == j["id"]), 0) for j in good])
             except RuntimeError as e:
                 error = str(e)
         with LOCK:
@@ -503,14 +504,15 @@ def worker():
                             if kept(j):  # left from an older job with this number
                                 os.remove(kept_file(kept(j)))
                             if goes_on and kept(before) and root and kept(root):
-                                take.update(before=kept(before), first=kept(root))
+                                take.update(before=kept(before), first=kept(root), guard=all(k in http("/object_info/" + k) for k in cast.GUARD))
                         tail = cut_tail(before) if goes_on and not take.get("before") else ""
                         saved = bool(j["args"]["characters"])
                         pics = anchors(root, 1 if saved else 2, saved) if root and root.get("state") == "done" and root.get("files") and not j["args"]["start_picture"] else []
                         g = build_video(j["args"], "AGENT_VIDEOS/job%03d/clip" % j["job"], tail, pics, goes_on or not root or root["args"]["place"] == j["args"]["place"], take)
                         if j["args"].get("song"):
                             g = song.dress(g, j["args"], INPUT)
-                        update(j["id"], trim=cast.OVERLAP if goes_on else 0, long=bool(take.get("before")))
+                        weak = cast.WEAK if take.get("guard") else 0
+                        update(j["id"], trim=cast.OVERLAP - weak if goes_on else 0, weak=weak, long=bool(take.get("before")))
                     else:
                         g = build(j["args"], "AGENT_IMAGES/job%03d" % j["job"])
                     update(j["id"], state="sent", prompt_id=http("/prompt", {"prompt": g})["prompt_id"])
@@ -816,19 +818,29 @@ def film_path(title):
     return os.path.join(FILMDIR, f"{name} {time.strftime('%Y-%m-%d %H%M%S')}.mp4")
 
 
-def join_files(files, title, out=None, trims=None):
-    """Joins the clips and returns the path of the film. trims: frames that a clip shares with the one before it."""
+def frames_of(f):
+    """The length of a finished clip in frames of 1/24 second."""
+    t = subprocess.run([engine.ffmpeg(), "-hide_banner", "-i", f, "-map", "0:v", "-vf", "fps=24", "-f", "null", "-"], stdin=subprocess.DEVNULL, capture_output=True, text=True, creationflags=NOWIN).stderr
+    n = re.findall(r"frame=\s*(\d+)", t)
+    if not n:
+        raise RuntimeError("Филмът не се сглоби: " + t[-200:])
+    return int(n[-1])
+
+
+def join_files(files, title, out=None, trims=None, ends=None):
+    """Joins the clips and returns the path of the film. trims: frames that a clip shares with the one before it. ends: last frames that the next clip has made again."""
     out = out or film_path(title)
     cmd = [engine.ffmpeg(), "-v", "error", "-n"]
     for f in files:
         cmd += ["-i", f]
     n = len(files)
-    trims = trims or [0] * n
+    trims, ends = trims or [0] * n, ends or [0] * n
+    stop = [frames_of(f) - e if e else 0 for f, e in zip(files, ends)]
     info = subprocess.run([engine.ffmpeg(), "-hide_banner", "-i", files[0]], stdin=subprocess.DEVNULL, capture_output=True, text=True, creationflags=NOWIN).stderr
     size = re.search(r"Video:.*?\b(\d{3,5})x(\d{3,5})", info)
     w, h = (768, 1376) if size and int(size[2]) > int(size[1]) else (1376, 768)
-    graph = "".join(f"[{i}:v]scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:-1:-1,fps=24,setsar=1,trim=start_frame={t},setpts=PTS-STARTPTS[v{i}];"
-                    f"[{i}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=start={t / 24:.6f},asetpts=PTS-STARTPTS[a{i}];" for i, t in enumerate(trims))
+    graph = "".join(f"[{i}:v]scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:-1:-1,fps=24,setsar=1,trim=start_frame={t}{f':end_frame={stop[i]}' if stop[i] else ''},setpts=PTS-STARTPTS[v{i}];"
+                    f"[{i}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=start={t / 24:.6f}{f':end={stop[i] / 24:.6f}' if stop[i] else ''},asetpts=PTS-STARTPTS[a{i}];" for i, t in enumerate(trims))
     graph += "".join(f"[v{i}][a{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=1[v][a]"
     tmp = out + ".part.mp4"
     cmd += ["-filter_complex", graph, "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-crf", "16", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k", tmp]

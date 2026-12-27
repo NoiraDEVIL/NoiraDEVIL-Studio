@@ -98,6 +98,17 @@ def take_card():
     return True
 
 
+def faster(exe):
+    """More of the model on the card, and words that already stand in the chat are proposed and only checked. The answers stay the same. An older engine that does not know an option starts without it."""
+    try:
+        can = subprocess.run([exe, "--help"], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, creationflags=0x08000000).stdout
+    except (OSError, subprocess.SubprocessError):
+        can = ""
+    n = CONFIG["gpu_layers"]
+    return ((["--fit", "off", "-ngl", str(n)] if n >= 0 else ["--fit-target", "400"] if "--fit-target" in can else [])
+            + (["--spec-type", "ngram-map-k"] if "--spec-type" in can and "ngram-map-k," in can else []))
+
+
 def start_model():
     with LOCK:
         if running():
@@ -114,7 +125,7 @@ def start_model():
             raise RuntimeError("Чат моделът не е инсталиран. Отвори Настройки, Инсталиране.")
         out = open(os.path.join(HERE, "model.log"), "w")
         state["proc"] = subprocess.Popen([exe, "--no-webui", "--jinja", "-m", CONFIG["model"], "--host", "127.0.0.1", "--port", str(INNER),
-                                          *(["--fit", "off", "-ngl", str(CONFIG["gpu_layers"])] if CONFIG["gpu_layers"] >= 0 else []),
+                                          *faster(exe),
                                           "-c", str(CONFIG["context"]), "-np", "1", "--reasoning-budget", str(CONFIG["thinking"])],
                                          stdin=subprocess.DEVNULL, stdout=out, stderr=out, creationflags=0x08000000)
         tie(state["proc"])

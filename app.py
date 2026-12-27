@@ -701,7 +701,7 @@ def watch():
         try:
             ALIVE["comfy"] = brain.comfy_alive()
             if n % 6 == 0:
-                READY["ok"] = all(p["ok"] for p in engine.parts())
+                READY["ok"] = engine.complete()
                 apply(ext.settings())
                 ALIVE["foreign"] = brain.foreign_model()
             open_jobs = any(j["state"] in ("waiting", "sent") for j in bridge.load())
