@@ -84,7 +84,7 @@ async function tick(){
     const key=(hid?'voice':t.text)+'|'+t.status+'|'+(t.ask?t.ask.id:'');if(live.dataset.k!==key){live.dataset.k=key;live.replaceChildren();live.said=null;if(t.text&&!hid){const m=el('div','msg');m.append(tl('b','cue','Студио'));md(m,t.text);live.append(m)}if(t.status){const w=el('div','status');w.append(el('div','spin'),tl('span','',t.status));live.append(w)}if(t.ask)live.append(question(t.ask));down()}if(hid)spoken()
   }else if(live){live.remove();live=null}
   if(t&&t.error&&!t.running&&!$('#log .err.turn')){const e=el('div','err turn',T('Не успях да отговоря: ')+T(t.error));$('#log').append(e);down()}
-  const run=!!(t&&t.running);$('#stop').hidden=!run;$('#send').hidden=run;const over=wasRunning&&!run&&t;wasRunning=run;if(over)answered(chat,t.error).catch(()=>{})}
+  holding=!!(t&&t.running&&t.hold);const run=!!(t&&t.running);$('#stop').hidden=!run;$('#send').hidden=run;const over=wasRunning&&!run&&t;wasRunning=run;if(over)answered(chat,t.error).catch(()=>{})}
 function blade(g){const b=document.body,n=g?g[0]:0,m=g?g[1]:0;b.classList.toggle('busy',!!g);b.style.setProperty('--done',m?Math.min(1,(n+.35)/m):.03);$('#busy').textContent=!g?'':!m?T('Подготвям сцената…'):n<m?T('Стъпка {a} от {b}',{a:n+1,b:m}):T('Довършвам картината и звука…')}
 let inst=null;
 const STEP={look:'Проверявам компютъра…',download:'Свалям: {p}',retry:'Връзката прекъсна. Свързвам се пак…',check:'Проверявам файла: {p}',unpack:'Разархивирам: {p}',packages:'Поправям Python пакетите',test:'Изпробвам: {p}','':'Подготвям'};
@@ -156,7 +156,7 @@ document.ondragleave=()=>{if(--drags<=0){drags=0;$('#drop').hidden=true}};
 document.ondragover=e=>e.preventDefault();document.ondrop=e=>{e.preventDefault();drags=0;$('#drop').hidden=true;add([...e.dataTransfer.files])};
 $('#form').onsubmit=async e=>{
   e.preventDefault();const text=$('#text').value.trim();if((!text&&!files.length)||uploading||wasRunning)return;
-  const f=files;try{await keepLora();if(!chat)chat=(await api('/api/new',fxChat?{mode:'effects'}:pcChat?{mode:'computer'}:{})).id;fxChat=pcChat=false;await api('/api/send',{id:chat,text,files:f,voice:talking});files=[];shelf();$('#text').value='';grow();ver=-1;wasRunning=true;speakTurn(chat);draw(await api('/api/chat?id='+chat));chats();tick()}catch(x){talking=false;note(x.message)}};
+  const f=files;try{await keepLora();if(!chat)chat=(await api('/api/new',fxChat?{mode:'effects'}:pcChat?{mode:'computer'}:{})).id;fxChat=pcChat=false;await api('/api/send',{id:chat,text,files:f,voice:talking||!!convo});files=[];shelf();$('#text').value='';grow();ver=-1;wasRunning=true;speakTurn(chat);draw(await api('/api/chat?id='+chat));chats();tick()}catch(x){talking=false;note(x.message)}};
 function mode(q){document.querySelectorAll('#mode [data-q]').forEach(b=>{b.classList.toggle('on',b.dataset.q===q);b.setAttribute('aria-pressed',b.dataset.q===q)});$('#mode span').textContent=T(q==='best'?'Клипове с 50 стъпки, без турбо':'Клипове с 4 стъпки, с турбо')}
 $('#onetake').onclick=()=>api('/api/settings',{one_take:$('#onetake').getAttribute('aria-pressed')!=='true'}).then(load,x=>note(x.message));
 $('#mode').onclick=e=>{const q=e.target.dataset.q;if(q)api('/api/settings',{quality:q}).then(load,x=>note(x.message))};

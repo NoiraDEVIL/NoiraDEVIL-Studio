@@ -19,7 +19,7 @@ def windows_language():
 
 
 DEFAULT = {"lang": windows_language(), "about": "", "comfy_dir": "", "quality": "fast", "lora": "", "model": "", "video_model": "", "picture_model": "",
-           "gpu_layers": -1, "context": 16384, "thinking": 1024, "temperature": 0.7, "skills_off": [], "servers": {}, "updates": True, "internet": False, "one_take": False, "wing_stay": False, "voice_lang": "", "voice_reply": "talk", "voice_icon": False, "voice_who": "noira", "found": {}}
+           "gpu_layers": -1, "context": 16384, "thinking": 1024, "temperature": 0.7, "skills_off": [], "servers": {}, "updates": True, "internet": False, "one_take": False, "wing_stay": False, "wing_look": False, "voice_lang": "", "voice_reply": "talk", "voice_icon": False, "voice_live": True, "voice_fast": False, "voice_who": "noira", "found": {}}
 
 
 def settings():
@@ -47,6 +47,10 @@ def change(a):
         new["voice_lang"] = a["voice_lang"]
     if a.get("voice_who") in ("noira", "windows"):
         new["voice_who"] = a["voice_who"]
+    if isinstance(a.get("voice_fast"), bool):
+        new["voice_fast"] = a["voice_fast"]
+    if isinstance(a.get("voice_live"), bool):
+        new["voice_live"] = a["voice_live"]
     if isinstance(a.get("voice_icon"), bool):
         new["voice_icon"] = a["voice_icon"]
     if a.get("voice_reply") in ("talk", "always", "never"):
@@ -395,7 +399,25 @@ WING_NOW = {"on": False, "done": 0, "error": ""}
 
 
 def wing():
-    return {**WING_NOW, "here": os.path.isfile(os.path.join(WING_DIR, "wingmode.exe")), "added": WING["name"] in settings()["servers"], "mb": WING["mb"], "name": WING["name"]}
+    return {**WING_NOW, "here": os.path.isfile(os.path.join(WING_DIR, "wingmode.exe")), "added": WING["name"] in settings()["servers"], "mb": WING["mb"], "name": WING["name"], "level": level()}
+
+
+def level():
+    """How much the agent may do on the computer: look, each (asks before every step), normal (Wingmode asks), free (asks once per start)."""
+    s = settings()
+    return "look" if s["wing_look"] else "each" if s["servers"].get(WING["name"], {}).get("ask") else "free" if s["wing_stay"] else "normal"
+
+
+def set_level(v):
+    if v not in ("look", "each", "normal", "free"):
+        raise ValueError("Няма такова ниво.")
+    set_server(WING["name"], ask=v == "each")
+    save_settings(wing_look=v == "look", wing_stay=v == "free")
+
+
+def only_look():
+    s = settings()
+    return s["wing_look"] and bool(s["servers"].get(WING["name"], {}).get("on"))
 
 
 def wing_add():
@@ -506,6 +528,16 @@ def pixels(lines):
 CLICK = re.compile(r'^(\s*click)\s+@\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)((?:\s+(?:right|double))*)\s*(?:"((?:[^"\\]|\\.)*)")?((?:\s+(?:right|double))*)\s*$')
 
 
+def plain(lines):
+    """The model sometimes writes the steps as a list, ["focus \\"Discord\\"", "wait 500ms"], and Wingmode wants one step in a line."""
+    if isinstance(lines, str) and lines.strip()[:1] == "[":
+        try:
+            lines = json.loads(lines)
+        except ValueError:
+            return lines
+    return "\n".join(str(x) for x in lines) if isinstance(lines, list) else lines
+
+
 def closer(lines):
     """Before a click by place the model looks at that place from near. It corrects the point, or nothing is clicked. Returns the lines and a reason to stop."""
     out = []
@@ -561,7 +593,7 @@ def inputs(r, t):
 
 def outside_tools():
     return [{"type": "function", "function": {"name": f"{n}__{t['name']}"[:64], "description": describe(r, t), "parameters": inputs(r, t) or {"type": "object", "properties": {}}}}
-            for n, r in list(RUN.items()) if r.state == "on" for t in r.tools if not (r.cfg.get("wing") and t["name"] == "fly")]
+            for n, r in list(RUN.items()) if r.state == "on" for t in r.tools if not (r.cfg.get("wing") and (t["name"] == "fly" or t["name"] != "look" and settings()["wing_look"]))]
 
 
 def stay_in():
@@ -589,6 +621,10 @@ def outside_call(full, args):
         for t in r.tools:
             if f"{n}__{t['name']}"[:64] == full:
                 w = r.cfg.get("wing")
+                if w and t["name"] != "look" and settings()["wing_look"]:
+                    return "The user allows only looking at the screen. Say so; it can be changed in Settings, Tools.", True
+                if w and "lines" in args:
+                    args = {**args, "lines": plain(args["lines"])}
                 if w and isinstance(args.get("lines"), str):
                     if re.search(r"^\s*\w+(?: \w+)? @", args["lines"], re.M) and not SCREEN["size"][0]:
                         return "There is no picture of the screen yet. Call look with screenshot true first.", True
@@ -674,6 +710,8 @@ def first_video(words):
 
 def straight(asked):
     """(address, answer) when the user only wants a well known site opened or a song played. Windows opens it in the user's own browser at once: neither the model nor the control of the computer is needed."""
+    if settings()["servers"].get(WING["name"], {}).get("on") and level() in ("look", "each"):
+        return None  # the user wants nothing opened, or wants to allow every step
     m, words = ASKS.fullmatch(asked.strip()), song_on_youtube(asked)
     if not (m or words):
         return None
@@ -699,7 +737,7 @@ LOAD = {"name": "", "done": 0, "total": 0, "error": "", "on": False, "stop": Fal
 def models():
     out = []
     for p in glob.glob(os.path.join(ATOMIC, "llamacpp", "models", "**", "*.gguf"), recursive=True) + glob.glob(os.path.join(MODELS, "*.gguf")) + [p for p in finder.saved().values() if p.endswith(".gguf") and os.path.isfile(p)]:
-        if "mmproj" not in os.path.basename(p).lower():
+        if "mmproj" not in os.path.basename(p).lower() and not (os.path.dirname(p) == MODELS and p.endswith("-Q3_K_M.gguf") and "muse" in p.lower()):  # the light copy for conversations is no model of its own
             out.append({"path": p, "name": os.path.basename(os.path.dirname(p)) if os.path.basename(p) == "model.gguf" else os.path.basename(p)[:-5],
                         "gb": round(os.path.getsize(p) / 1e9, 1), "mine": os.path.dirname(p) == MODELS})
     return sorted(out, key=lambda m: m["name"].lower())

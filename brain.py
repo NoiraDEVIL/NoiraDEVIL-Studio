@@ -1,6 +1,6 @@
 """Runs the local chat model only while it is needed and hands the video card to ComfyUI when a job waits.
 Atomic Chat talks to http://127.0.0.1:8190/v1 as to any OpenAI-compatible provider."""
-import ctypes, http.client, json, os, subprocess, sys, threading, time, urllib.request
+import ctypes, http.client, json, os, re, subprocess, sys, threading, time, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -127,10 +127,33 @@ def sees():
     return bool(eyes_file()) and state.get("blind") != CONFIG["model"]
 
 
-def start_model():
+def light():
+    """A lighter copy of the same model. It fits on the card together with the voice, so a spoken answer comes several times sooner. Made on this computer, it is optional."""
+    m = CONFIG["model"]
+    name = os.path.basename(os.path.dirname(m)) if os.path.basename(m).lower() == "model.gguf" else os.path.splitext(os.path.basename(m))[0]
+    p = os.path.join(HERE, "models", re.sub(r"Q\d\w*$", "Q3_K_M", name) + ".gguf")
+    return p if m and p != m and os.path.isfile(p) else ""
+
+
+def start_model(eyes=False, mine=1):
+    """eyes: a picture must be seen. The eyes take room on the card, so they are loaded only then, and closed again when nobody has needed them for two minutes."""
     with LOCK:
+        talk = bool(light() and state.get("talking") and state["talking"]())
+        eyes = eyes and sees()
+        if eyes:
+            state["looked"] = time.time()
         if running():
-            return
+            alone = state["active"] <= mine  # nobody else is getting an answer now
+            if eyes and not state.get("open") and alone:
+                stop_model()
+            elif alone and not eyes and (state.get("path") != (light() if talk else CONFIG["model"]) or state.get("talking") and state.get("open") and time.time() - state.get("looked", 0) > 120):
+                stop_model()
+            else:
+                if not state["ready"]:
+                    loaded()
+                return
+        model = light() if talk else CONFIG["model"]
+        state.update(path=model, open=eyes)
         try:
             urllib.request.urlopen(urllib.request.Request(COMFY + "/free", data=b'{"unload_models": true, "free_memory": true}',
                                                           headers={"Content-Type": "application/json"}), timeout=5).read()
@@ -142,26 +165,32 @@ def start_model():
         if not exe or not os.path.isfile(CONFIG["model"]):
             raise RuntimeError("Чат моделът не е инсталиран. Отвори Настройки, Инсталиране.")
         out = open(os.path.join(HERE, "model.log"), "w")
-        state["proc"] = subprocess.Popen([exe, "--no-webui", "--jinja", "-m", CONFIG["model"], "--host", "127.0.0.1", "--port", str(INNER),
-                                          *faster(exe), *(["--mmproj", eyes_file(), "--image-max-tokens", "576"] if sees() else []),
+        state["proc"] = subprocess.Popen([exe, "--no-webui", "--jinja", "-m", model, "--host", "127.0.0.1", "--port", str(INNER),
+                                          *faster(exe), *(["--mmproj", eyes_file(), "--image-max-tokens", "576"] if eyes else []),
                                           "-c", str(CONFIG["context"]), "-np", "1", "--reasoning-budget", str(CONFIG["thinking"])],
                                          stdin=subprocess.DEVNULL, stdout=out, stderr=out, creationflags=0x08000000)
         tie(state["proc"])
-    for _ in range(180):
+    if not loaded():
+        if eyes and not running():  # perhaps another build of the model: go on without the eyes
+            state["blind"] = CONFIG["model"]
+            return start_model()
+        raise RuntimeError("the model stopped while loading, see model.log")
+
+
+def loaded():
+    """Waits until the model answers. Everybody who asks while it is loading waits here too."""
+    for _ in range(360):
         if not running():
-            if sees():  # perhaps another build of the model: go on without the eyes
-                state["blind"] = CONFIG["model"]
-                return start_model()
-            raise RuntimeError("the model stopped while loading, see model.log")
+            return False
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{INNER}/health", timeout=2) as r:
                 if r.status == 200:
                     state["ready"] = True
-                    return
+                    return True
         except OSError:
             pass
-        time.sleep(1)
-    raise RuntimeError("the model did not load in 3 minutes")
+        time.sleep(0.5)
+    return False
 
 
 def card_taken():
@@ -171,10 +200,11 @@ def card_taken():
 def glance(picture, question):
     """One short look at a picture, outside of the conversation."""
     with LOCK:
-        if not running() or not state["ready"] or not sees():
+        if card_taken() or not sees():
             raise RuntimeError("The model cannot see right now.")
         state["active"] += 1
     try:
+        start_model(True)
         body = json.dumps({"model": NAME, "max_tokens": 40, "temperature": 0, "thinking_budget_tokens": 0, "reasoning_budget_tokens": 0, "messages": [{"role": "user", "content": [
             {"type": "image_url", "image_url": {"url": "data:image/png;base64," + picture}}, {"type": "text", "text": question}]}]}).encode()
         with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{INNER}/v1/chat/completions", body, {"Content-Type": "application/json"}), timeout=120) as r:
@@ -213,7 +243,7 @@ def generate(messages, tools, on_delta, cancelled, waiting, quick=False):
         time.sleep(1.5)
     c = None
     try:
-        start_model()
+        start_model(any(isinstance(m.get("content"), list) for m in messages))
         body = json.dumps({"model": NAME, "messages": messages, "tools": tools, "stream": True, "max_tokens": 3000, "temperature": 0.2 if any(str(m.get("tool_calls") or "").find("computer__") >= 0 for m in messages[-4:]) else CONFIG["temperature"],  # a click is no place for fantasy
                           
                            **({"thinking_budget_tokens": 0, "reasoning_budget_tokens": 0} if quick else {})}).encode()  # quick: somebody waits for a spoken answer
@@ -242,6 +272,7 @@ def generate(messages, tools, on_delta, cancelled, waiting, quick=False):
                 x["function"]["name"] += f.get("name") or ""
                 x["function"]["arguments"] += f.get("arguments") or ""
                 on_delta("tool", x["function"]["name"])
+        text = re.sub(r"^(.{20,}?)\s*\1\s*$", r"\1", text, flags=re.S)  # rarely the whole answer is written twice
         m = {"role": "assistant", "content": text}
         if calls and not cancelled():
             m["tool_calls"] = [calls[k] for k in sorted(calls)]

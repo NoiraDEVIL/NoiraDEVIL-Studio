@@ -152,7 +152,7 @@ def voices():
 
 def view():
     return {**NOW, "small": bool(ear()), "ready": bool(ear() or own()), "mb": round(sum(g[2] for g in GET) / 1e6), "voices": voices(),
-            "noira": bool(noira()), "noira_mb": max(1, round(sum(g[2] for g in noira_get()) / 1e6)), "noira_why": noira_home()[1]}
+            "light": bool(brain.light()), "noira": bool(noira()), "noira_mb": max(1, round(sum(g[2] for g in noira_get()) / 1e6)), "noira_why": noira_home()[1]}
 
 
 def bring(url, to, size, sha, base):
@@ -241,7 +241,10 @@ def room():
     """Megabytes of the video card that the chat model leaves free for Noira's voice. She needs some more while she speaks: without it both stop for seconds when they work at the same time."""
     if not with_noira() or not (ext.settings()["voice_icon"] or time.time() - LAST["talk"] < 900):
         return 400
-    return 1400 if RUN.get("noira") and RUN["noira"].alive() else 3400
+    here = RUN.get("noira") and RUN["noira"].alive()
+    if brain.state.get("path") == brain.light() and not brain.state.get("open"):  # the lighter copy leaves just enough for her
+        return 350 if here else 2200
+    return 1400 if here else 3400
 
 
 def speaker():
@@ -270,6 +273,7 @@ def leave_card():
 
 brain.state["before_render"] = leave_card
 brain.state["room"] = room
+brain.state["talking"] = lambda: ext.settings()["voice_fast"] and with_noira() and (ext.settings()["voice_icon"] or time.time() - LAST["talk"] < 900)
 
 
 def keep():
@@ -290,8 +294,7 @@ def load_all():
     """While the sign is on the screen or somebody is talking, the chat model and the voice stay loaded, so that an answer comes at once."""
     if not (ext.settings()["voice_icon"] or time.time() - LAST["talk"] < 900) or brain.card_taken() or brain.state["rendering"]:
         return
-    if not brain.running():
-        brain.start_model()
+    brain.start_model(mine=0)  # also changes to the lighter copy when a conversation begins
     if brain.state["ready"]:
         reads = threading.Thread(target=brain.state["prewarm"], daemon=True) if brain.state.get("prewarm") else None
         if reads:
@@ -377,9 +380,35 @@ WORDS = {"bg": "какво какъв каква кой коя кое къде �
          "uk": "що який яка хто де коли чому це цей мені мене тебе я ти ви ми хочу зроби відкрий скажи можеш немає є і на від для як одна один добре привіт"}
 
 
+LATIN = {k: set(v.split()) for k, v in {
+    "en": "the a an and or but not is are am was be do does did can could will would you i me my we us it this that what who where when why how in on at to of for with from no yes hello hi",
+    "de": "der die das und oder aber nicht ist sind bin war ein eine ich du mir mich mein wir uns es dies was wer wo wann warum wie im auf zu von für mit aus nein ja hallo kannst bitte sehr auch noch heute",
+    "fr": "le la les et ou mais pas est sont suis un une je tu me moi mon nous il elle ce cette que qui où quand pourquoi comment dans sur de des du pour avec non oui bonjour salut très aussi peux",
+    "es": "el los las y o pero no es son soy un una yo tú me mi nosotros esto esta que quién dónde cuándo por qué cómo en de del para con sí hola muy también puedes hoy",
+    "it": "il lo gli e o ma non è sono un una io tu mi mio noi questo questa che chi dove quando perché come in di del per con sì ciao molto anche puoi oggi sei",
+    "pt": "o os as e ou mas não é são sou um uma eu você me meu nós isto esta que quem onde quando porque como em de do da para com sim olá muito também pode hoje",
+    "pl": "i lub ale nie jest są jestem ja ty mi mnie mój my to ten ta co kto gdzie kiedy dlaczego jak w na do z dla tak cześć bardzo też możesz dzisiaj się",
+    "ro": "și sau dar nu este sunt un o eu tu mă mi meu noi asta acest ce cine unde când de cum în pe la cu pentru da bună salut foarte poți azi",
+    "cs": "a nebo ale ne je jsou jsem já ty mi mě můj my to ten ta co kdo kde kdy proč jak v na do z pro ano ahoj velmi také můžeš dnes se",
+    "nl": "de het en of maar niet is zijn ben een ik jij je me mijn wij ons dit dat wat wie waar wanneer waarom hoe in op te van voor met nee ja hallo heel ook kun vandaag",
+    "hr": "i ili ali ne je su sam ja ti mi me moj mi to taj ta što tko gdje kada zašto kako u na do iz za da bok vrlo također možeš danas se",
+    "sv": "och eller men inte är jag du mig min vi det den vad vem var när varför hur i på till av för med nej ja hej mycket också kan idag",
+    "tr": "ve veya ama değil bir ben sen bana benim biz bu şu ne kim nerede zaman neden nasıl için ile hayır evet merhaba çok da misin bugün var yok"}.items()}
+SIGNS = {"de": "äß", "fr": "çêèœù", "es": "ñ¿¡", "pt": "ãõ", "pl": "łąęśżź", "ro": "ășț", "cs": "řěů", "tr": "ğış", "sv": "å", "hr": "đ"}
+
+
 def language(t, hint=""):
-    if len(re.findall(r"[а-яёіїєґ]", t, re.I)) * 3 <= len(re.findall(r"[a-zа-яёіїєґ]", t, re.I)):
-        return hint if hint and hint not in ("bg", "ru", "uk") else "en"
+    if len(re.findall(r"[α-ωά-ώ]", t, re.I)) * 2 > len(re.findall(r"\w", t)):
+        return "el"
+    if len(re.findall(r"[а-яёіїєґ]", t, re.I)) * 3 <= len(re.findall(r"[^\W\d_]", t)):
+        w = re.findall(r"[^\W\d_]+", t.lower())
+        n = {k: sum(x in v for x in w) for k, v in LATIN.items()}
+        for k, v in SIGNS.items():
+            n[k] += 2 * len(re.findall(f"[{v}]", t.lower()))
+        if hint in n:
+            n[hint] += 1.5  # the language of the conversation so far
+        best = max(n, key=n.get)
+        return best if n[best] else hint if hint and hint not in ("bg", "ru", "uk", "el") else "en"
     w = re.findall(r"[а-яёіїєґ]+", t.lower())
     n = {k: sum(x in set(v.split()) for x in w) for k, v in WORDS.items()}
     n["uk"] += 3 * len(re.findall(r"[іїєґ]", t, re.I))
@@ -398,9 +427,9 @@ class Speech:
     def add(self, text):
         with self.new:
             self.all += len(text)
-            self.buf = re.sub(r"```.*?```", "\n", self.buf + text, flags=re.S)
+            self.buf = re.sub(r"([.!?…])(?=[А-ЯA-Z][а-яa-z])", r"\1 ", re.sub(r"```.*?```", "\n", self.buf + text, flags=re.S))
             while self.buf.count("```") % 2 == 0:
-                m = re.compile(r"[.!?…:;][\"»”')*]*\s|\n").search(self.buf, 12)
+                m = re.compile(r"[.!?…:;][\"»”')*]*\s|\n").search(self.buf, 12 if self.parts else 4)  # "Здрасти!" is said at once, the rest while it is heard
                 m = m or (re.compile(r",\s").search(self.buf, 220 if self.parts else 45) if len(self.buf) > 50 else None)
                 if not m:
                     break
@@ -408,7 +437,7 @@ class Speech:
                 self.put(t)
 
     def put(self, t):
-        if re.search(r"\w", plain(t)):
+        if re.search(r"\w", plain(t)) and not (len(t.strip()) > 12 and t.strip() in [x.strip() for x in self.parts]):  # the same sentence twice is a slip of the model
             self.parts.append(t)
             self.ends.append(self.all - len(self.buf))
             self.new.notify_all()

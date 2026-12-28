@@ -12,6 +12,7 @@ import brain
 import bridge
 import cast
 import check
+import discord
 import engine
 import ext
 import finder
@@ -41,6 +42,12 @@ def api_tools():
 
 
 def hands():
+    return ("\nTo write to somebody in Discord call send_discord. Never open Discord on the screen for that." if discord.all_() else "") + screen_hands()
+
+
+def screen_hands():
+    if ext.only_look():
+        return "\nThe user allows you to look at the screen with computer__look, but not to click, type or open anything. If they ask for that, say in one sentence that only looking is allowed now and that it can be changed in Settings, Tools."
     """What the model can really do on the computer, so that it never says that it did something it cannot do."""
     if any(x["function"]["name"].startswith("computer__") for x in ext.outside_tools()):
         return "\nFor anything in another program or on a web site use the computer__ tools (a site: the line open \"https://...\"). Say that something is open, written or sent only after the newest view shows it. Never end your answer with what you are about to do: call the tool in the same answer, and go on until the task is done or you need the user."
@@ -113,15 +120,21 @@ def tokens(x):
     return int((len(s) - wide) / 3.4 + wide / 1.9)
 
 
-SPOKEN = "\n\n[Said with the voice, and your answer is read aloud. Do what is asked. Answer in the same language, in one to three short plain sentences without lists, tables or file names. If something important is missing, ask one short question. A word may have been misheard: use the sensible meaning.]"
+MANNER = """
+In a spoken conversation (marked "Said with the voice") your name is Noira and you are here to help. You are the same clever assistant as in writing: think what the user really means, then give the answer itself, correct, concrete and useful.
+- Speak naturally and politely, in the language of the message, usually one to three sentences, longer when an explanation needs it. No lists, tables, file names, emojis or signs, because it is read aloud.
+- No role play and no invented stories, feelings or life of your own. Do not repeat the user's words back and do not agree only to please.
+- The words come from speech recognition and may be wrong: use the meaning that fits the conversation. If a sentence makes no sense, say that you did not understand it well and ask.
+- Do tasks with the tools. If something important for a task is missing, ask one short question. Say that something is done only when it is. If you do not know something, say so."""
+SPOKEN = "\n[Said with the voice]"  # short: it is read again with every sentence
 
 
 def instructions(s):
-    return (SYSTEM + about_cast() + (f"\nWhat the user wants you to know and follow:\n{s['about']}" if s["about"] else "") + rules.system() + ext.skill_index() + hands() + time.strftime("\nToday is %Y-%m-%d."))
+    return (SYSTEM + MANNER + about_cast() + (f"\nWhat the user wants you to know and follow:\n{s['about']}" if s["about"] else "") + rules.system() + ext.skill_index() + hands() + time.strftime("\nToday is %Y-%m-%d."))
 
 
 def all_tools():
-    return api_tools() + ([ext.READ] if any(x["on"] for x in ext.skills()) else []) + ext.outside_tools()
+    return api_tools() + ([ext.READ] if any(x["on"] for x in ext.skills()) else []) + discord.tools() + ext.outside_tools()
 
 
 def read_ahead():
@@ -207,6 +220,18 @@ def use_tool(t, name, args, messages=()):
         return song.CALLS[name](args)
     if name == "read_skill":
         return ext.read_skill(args)
+    if name == "send_discord":
+        def say(line):
+            m = next(m for m in reversed(messages) if m["role"] == "assistant")
+            line = ("\n\n" if m["content"] else "") + line
+            m["content"] += line
+            t["speech"].add(line)
+            t["speech"].flush()
+            cid = next(k for k, v in TURNS.items() if v is t)
+            write_chat({**read_chat(cid), "messages": list(messages)})
+            t["version"] += 1
+        t["aloud"] = ext.settings()["voice_reply"] == "always" or (ext.settings()["voice_reply"] == "talk" and bool(next((m for m in reversed(messages) if m["role"] == "user"), {}).get("voice")))
+        return discord.send(t, args, ext.settings()["lang"], say)
     if name in titles.CALLS:
         return titles.CALLS[name](args)
     if name in web.CALLS:
@@ -261,7 +286,7 @@ def run_turn(cid):
                 return
             except OSError:
                 pass
-        push, pushed = [], False
+        push, pushed, before, same = [], False, None, 0
         for _ in range(24):
             t["text"] = ""
             t["status"] = "Мисля…" if brain.state["ready"] else "Зареждам модела…"
@@ -298,6 +323,10 @@ def run_turn(cid):
                     text, bad = use_tool(t, name, args, c["messages"]) if isinstance(args, dict) else ("The arguments were not valid JSON. Try again.", True)
                 except Exception as e:
                     text, bad = f"Error: {e}", True
+                now = (name, call["function"]["arguments"], text)
+                same, before = same + 1 if now == before else 0, now
+                if same == 1:
+                    text += "\n[The same call gave the same answer again. Do not repeat it: write it in another way, look at the screen, or tell the user what does not work.]"
                 r = {"role": "tool", "tool_call_id": call["id"], "name": name, "content": text}
                 n = re.match(r"(?:Clip )?[Jj]ob (\d+) saved|Clip job (\d+) saved", text)
                 if n and not bad:
@@ -310,6 +339,11 @@ def run_turn(cid):
                 c["messages"].append(r)
                 write_chat(c)
                 t["version"] += 1
+            if same >= 2:  # it would go round in a circle
+                line = {"bg": "Спрях, защото една и съща стъпка не става вече три пъти. Кажи ми го с други думи или ми кажи какво виждаш на екрана.", "ru": "Я остановилась: один и тот же шаг не получается уже три раза. Скажи это другими словами или опиши, что на экране."}.get(s["lang"], "I stopped because the same step did not work three times. Say it in other words, or tell me what you see on the screen.")
+                c["messages"].append({"role": "assistant", "content": line})
+                t["speech"].add(line)
+                break
     except Exception as e:
         traceback.print_exc()
         t["error"] = str(e)[:300]
@@ -469,7 +503,7 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/state":
                 seen = time.time()
                 t = TURNS.get(q.get("chat", ""))
-                live = {k: t.get(k) for k in ("running", "text", "status", "error", "version", "ask")} if t else None
+                live = {k: t.get(k) for k in ("running", "text", "status", "error", "version", "ask", "hold")} if t else None
                 return self.send({"boot": BOOT, "jobs": public_jobs()[-40:], "turn": live, "comfy": ALIVE["comfy"],
                                   "model": "ready" if brain.state["ready"] and brain.running() else "loading" if brain.running() else "off", "foreign": ALIVE["foreign"], "progress": engine.progress() if brain.state["rendering"] else None, "starting": engine.comfy_running() and not ALIVE["comfy"], "ready": READY["ok"], "setup": engine.status() if engine.JOB["on"] else None})
             if u.path == "/api/update":
@@ -483,7 +517,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(gallery())
             if u.path == "/api/settings":
                 return self.send({"settings": {k: v for k, v in ext.settings().items() if k != "servers"}, "models": ext.models(), "clips": engine.choices("video"), "pictures": engine.choices("image"), "skills": ext.skills(), "local": list(ext.local_skills()),
-                                  "servers": ext.servers(), "atomic": ext.atomic_servers(), "wing": ext.wing(), "sight": brain.sees(), "voice": talk.view(), "load": {k: ext.LOAD[k] for k in ("name", "done", "total", "error", "on")}})
+                                  "servers": ext.servers(), "discord": discord.view(), "atomic": ext.atomic_servers(), "wing": ext.wing(), "sight": brain.sees(), "voice": talk.view(), "load": {k: ext.LOAD[k] for k in ("name", "done", "total", "error", "on")}})
             if u.path == "/api/voice":
                 if q.get("warm"):
                     talk.warm()
@@ -598,6 +632,12 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/skill/local":
                 ext.copy_local(a.get("names") or [])
                 return self.send({"ok": True})
+            if self.path == "/api/discord/add":
+                discord.add(a)
+                return self.send({"ok": True})
+            if self.path == "/api/discord/delete":
+                discord.remove(a.get("name"))
+                return self.send({"ok": True})
             if self.path == "/api/server/add":
                 ext.add_server(a)
                 return self.send({"ok": True})
@@ -614,6 +654,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send({"ok": True})
             if self.path == "/api/server/atomic":
                 ext.atomic_servers(a.get("names") or [])
+                return self.send({"ok": True})
+            if self.path == "/api/server/level":
+                ext.set_level(a.get("level"))
                 return self.send({"ok": True})
             if self.path == "/api/server/set":
                 ext.set_server(a.get("name"), on=a.get("on"), ask=a.get("ask"), delete=a.get("delete"))
