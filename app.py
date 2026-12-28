@@ -73,8 +73,14 @@ def chat_path(cid):
 
 
 def read_chat(cid):
-    with open(chat_path(cid), encoding="utf-8") as f:
-        return json.load(f)
+    for i in range(20):
+        try:
+            with open(chat_path(cid), encoding="utf-8") as f:
+                return json.load(f)
+        except PermissionError:  # Windows: it is being saved at this very moment
+            if i == 19:
+                raise
+            time.sleep(0.05)
 
 
 def write_chat(c):
@@ -82,7 +88,13 @@ def write_chat(c):
     with LOCK:
         with open(p + ".tmp", "w", encoding="utf-8") as f:
             json.dump(c, f, ensure_ascii=False, indent=1)
-        os.replace(p + ".tmp", p)
+        for i in range(20):
+            try:
+                return os.replace(p + ".tmp", p)
+            except PermissionError:  # Windows: somebody is reading it at this very moment
+                if i == 19:
+                    raise
+                time.sleep(0.05)
 
 
 EFFECTS = """
@@ -273,6 +285,9 @@ def run_turn(cid):
                 t["speech"].add(text)
             elif kind == "think":
                 t["status"] = "Мисля…"
+            elif kind == "again":  # the engine hung and is started again: what it wrote so far is dropped
+                t["text"], t["speech"].buf = "", ""
+                t["status"] = "Моделът увисна. Пускам го отново…"
             else:
                 t["status"] = "Подготвям задачата…"
                 t["speech"].flush()  # the text before a tool call is finished: say it now, not after the call is written
@@ -642,8 +657,9 @@ class Handler(BaseHTTPRequestHandler):
                 ext.add_server(a)
                 return self.send({"ok": True})
             if self.path == "/api/speech":  # sentence n of the answer that is being written
-                part = TURNS[a["id"]]["speech"].get(max(0, int(a.get("n") or 0))) if a.get("id") in TURNS else None
-                return self.send(talk.say(part, str(a.get("lang") or "")[:2]), "audio/wav", more=[("X-End", str(TURNS[a["id"]]["speech"].ends[int(a.get("n") or 0)]))]) if part else self.send({"over": part is None})
+                n, sp = max(0, int(a.get("n") or 0)), (TURNS.get(a.get("id")) or {}).get("speech")  # kept: a new answer may begin while this one is spoken
+                part = sp.get(n) if sp else None
+                return self.send(talk.say(part, str(a.get("lang") or "")[:2]), "audio/wav", more=[("X-End", str(sp.ends[n]))]) if part else self.send({"over": part is None})
             if self.path == "/api/say":
                 return self.send(talk.say(str(a.get("text") or "")[:6000], str(a.get("lang") or "")[:2], min(48, max(8, int(a.get("steps") or talk.STEPS))), min(1.3, max(0.6, float(a.get("speed") or talk.SPEED)))), "audio/wav")
             if self.path == "/api/voice/get":

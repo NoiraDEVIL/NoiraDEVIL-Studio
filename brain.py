@@ -101,14 +101,14 @@ def take_card():
 
 
 def faster(exe):
-    """More of the model on the card, and words that already stand in the chat are proposed and only checked. The answers stay the same. An older engine that does not know an option starts without it."""
+    """More of the model on the card. An older engine that does not know an option starts without it. (--spec-type ngram-map-k is left out: the engine hung in the middle of an answer right after its cleanup.)"""
     try:
         can = subprocess.run([exe, "--help"], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, creationflags=0x08000000).stdout
     except (OSError, subprocess.SubprocessError):
         can = ""
     n = CONFIG["gpu_layers"]
     return ((["--fit", "off", "-ngl", str(n)] if n >= 0 else ["--fit-target", str(state["room"]() if state.get("room") else 400)] if "--fit-target" in can else [])
-            + (["--spec-type", "ngram-map-k"] if "--spec-type" in can and "ngram-map-k," in can else []))
+            )
 
 
 EYES = "mmproj-Muse-Glimmer-1.5-30B-Q4_K_M.gguf"
@@ -230,8 +230,59 @@ def read_ahead(messages, tools):
             state["active"] -= 1
 
 
+POLL = (10, 5)  # after so many quiet seconds the engine is looked at, and then every so many
+STUCK = (150, 45)  # seconds without any progress of the engine: before the first word (it reads), and after it
+
+
+class Stuck(RuntimeError):
+    pass
+
+
+def progress():
+    """What the engine has done so far. It changes with every word, also while a long tool call is written and nothing is streamed."""
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{INNER}/slots", timeout=4) as r:
+            return r.read()
+    except (OSError, http.client.HTTPException):
+        return None
+
+
+def guard(w, proc, sock, cancelled):
+    """Runs beside one answer. Ends the reading when the user says stop, and ends the engine when it hangs."""
+    last, moved = None, time.time()
+    while not w["over"]:
+        time.sleep(0.5)
+        if w["heard"] > moved:
+            moved = w["heard"]
+        quiet = time.time() - moved
+        stop = cancelled()
+        if stop:
+            try:
+                sock.shutdown(2)
+            except OSError:
+                pass
+        if quiet > POLL[0] and time.time() - w["asked"] > POLL[1]:
+            w["asked"], now = time.time(), progress()
+            if now is not None and now != last:
+                last, moved = now, time.time()
+            elif quiet > (POLL[0] + 2 * POLL[1] if stop else STUCK[w["words"]]):
+                w["stuck"] = True
+                print("the model hung and is started again", flush=True)
+                proc.kill()
+                return
+
+
 def generate(messages, tools, on_delta, cancelled, waiting, quick=False):
-    """One answer of the model. Streams through on_delta(kind, text) and returns the finished message."""
+    """One answer of the model. When the engine hangs, it is started again and asked once more."""
+    try:
+        return answer(messages, tools, on_delta, cancelled, waiting, quick)
+    except Stuck:
+        on_delta("again", "")
+    return answer(messages, tools, on_delta, cancelled, waiting, quick)
+
+
+def answer(messages, tools, on_delta, cancelled, waiting, quick):
+    """Streams through on_delta(kind, text) and returns the finished message."""
     while True:
         with LOCK:
             if not card_taken():
@@ -241,7 +292,7 @@ def generate(messages, tools, on_delta, cancelled, waiting, quick=False):
             return None
         waiting()
         time.sleep(1.5)
-    c = None
+    c, w = None, {"over": False, "stuck": False, "words": False, "heard": time.time(), "asked": 0}
     try:
         start_model(any(isinstance(m.get("content"), list) for m in messages))
         body = json.dumps({"model": NAME, "messages": messages, "tools": tools, "stream": True, "max_tokens": 3000, "temperature": 0.2 if any(str(m.get("tool_calls") or "").find("computer__") >= 0 for m in messages[-4:]) else CONFIG["temperature"],  # a click is no place for fantasy
@@ -249,6 +300,8 @@ def generate(messages, tools, on_delta, cancelled, waiting, quick=False):
                            **({"thinking_budget_tokens": 0, "reasoning_budget_tokens": 0} if quick else {})}).encode()  # quick: somebody waits for a spoken answer
         c = http.client.HTTPConnection("127.0.0.1", INNER, timeout=600)
         c.request("POST", "/v1/chat/completions", body, {"Content-Type": "application/json"})
+        w["heard"] = time.time()
+        threading.Thread(target=guard, args=(w, state["proc"], c.sock, cancelled), daemon=True).start()
         r = c.getresponse()
         if r.status != 200:
             raise RuntimeError(r.read().decode(errors="replace")[:300])
@@ -260,6 +313,7 @@ def generate(messages, tools, on_delta, cancelled, waiting, quick=False):
             if not line.startswith("data: {"):
                 continue
             d = (json.loads(line[6:]).get("choices") or [{}])[0].get("delta") or {}
+            w["heard"], w["words"] = time.time(), w["words"] or any(d.get(k) for k in ("content", "reasoning_content", "tool_calls"))
             if d.get("reasoning_content"):
                 on_delta("think", d["reasoning_content"])
             if d.get("content"):
@@ -272,6 +326,8 @@ def generate(messages, tools, on_delta, cancelled, waiting, quick=False):
                 x["function"]["name"] += f.get("name") or ""
                 x["function"]["arguments"] += f.get("arguments") or ""
                 on_delta("tool", x["function"]["name"])
+        if w["stuck"] and not cancelled():
+            raise Stuck("Моделът спря да отговаря два пъти. Опитай пак.")
         text = re.sub(r"^(.{20,}?)\s*\1\s*$", r"\1", text, flags=re.S)  # rarely the whole answer is written twice
         m = {"role": "assistant", "content": text}
         if calls and not cancelled():
@@ -279,7 +335,14 @@ def generate(messages, tools, on_delta, cancelled, waiting, quick=False):
             for i, x in enumerate(m["tool_calls"]):
                 x["id"] = x["id"] or f"call_{int(time.time())}_{i}"
         return m
+    except (OSError, http.client.HTTPException, ValueError) as e:
+        if w["stuck"] and not cancelled():
+            raise Stuck("Моделът спря да отговаря два пъти. Опитай пак.") from e
+        if cancelled():
+            return None
+        raise
     finally:
+        w["over"] = True
         if c:
             c.close()
         with LOCK:
