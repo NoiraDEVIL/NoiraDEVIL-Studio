@@ -109,6 +109,7 @@ One menu at the top changes the whole program. Pick the one that fits your mood.
 
 - **A chat that does the work.** It makes, checks and repairs. Send it a picture and it can see it.
 - **Ultra fast, Fast or Quality.** Ultra fast makes a clip in 2 steps, to try an idea. Fast uses 4. Quality uses 50.
+- **The size of a clip.** From 0.1 megapixels for a quick test to 2 megapixels (1920x1088).
 - **Your LoRAs.** Pick one, write its trigger words once, and they go into every prompt by themselves.
 - **Your rules.** Tell it things like "always night" or forbid words you are tired of. It works from the next message.
 - **Skills the agent opens by itself.** Ask for a fight, a film or a cinematic shot, and it reads the matching skill first: Fights, Story and film, Camera and shots, Continuity, Voice and sound. You can edit them or switch them off. The fight rules build on tests published in [h3-combat-impact](https://github.com/ayase0307/h3-combat-impact) (MIT).

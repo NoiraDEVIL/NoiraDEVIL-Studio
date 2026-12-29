@@ -1,6 +1,7 @@
 """Songs of the user: when every line is sung, and how a song is cut into scenes for a music video."""
 import difflib, json, os, re, subprocess, threading, time, uuid
 import engine
+import pixels
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIR = os.path.join(HERE, "songs")
@@ -458,7 +459,7 @@ def make_music_video(a):
             shot = {"camera": camera, "angle": x["angle"], "move": move, "action": act, "speaker": sings if sings not in ("none", "singer") else "none",
                     "line": words if sings not in ("none", "singer") else "", "emotion": "with a wide open mouth on the long notes, every word clearly shaped by the lips" if sings != "none" else ""}
             args = {"place": p["places"][x["place"]], "characters": x["who"], "shots": [shot], "prop": x.get("prop", "none"), "sound": "", "music": "", "style": style, "seconds": frames / FPS, "start_picture": "",
-                    "quality": ext.settings()["quality"], "film": title, "starts": "", "tall": p["tall"], "lora": lora, "song": {"name": p["song"], "start": s["start"], "frames": size, "lead": LEAD, "sings": sings != "none"}}
+                    "quality": ext.settings()["quality"], "mp": ext.settings()["mp"], "film": title, "starts": "", "tall": p["tall"], "lora": lora, "song": {"name": p["song"], "start": s["start"], "frames": size, "lead": LEAD, "sings": sings != "none"}}
             before = next((m for m in made if m["args"]["place"] == args["place"]), made[0] if made and not x["who"] else None)
             made.append({"id": f"{num}-1", "job": num, "kind": "video", "state": "waiting", "look_from": before["id"] if before else "", "args": args, "film": title, "scene": s["n"], "after": "", "time": time.strftime("%H:%M")})
         bridge.save(jobs + made)
@@ -516,7 +517,7 @@ def join(jobs, title, path_of, out):
     good = [j for j in jobs if j["state"] == "done" and j.get("files")]
     if not good:
         raise RuntimeError("Нито една сцена не стана.")
-    want, w, h = {}, *((768, 1376) if jobs[0]["args"].get("tall") else (1376, 768))
+    want, w, h = {}, *pixels.canvas(pixels.of(jobs[0]), bool(jobs[0]["args"].get("tall")))
     for j in jobs:
         own = j if j in good else next((x for x in reversed(good) if x["args"]["song"]["start"] < j["args"]["song"]["start"]), good[0])
         want[own["id"]] = want.get(own["id"], 0) + j["args"]["song"]["frames"]
