@@ -13,9 +13,9 @@ import ext
 
 LENGTHS = ((6, 107), (8, 158), (10, 209))  # with these lengths the sound closes exactly, too: 4.25, 6.4 and 8.5 seconds
 STEADY = (" Locked-off static camera, no pan and no zoom. The whole video is one unbroken shot of one steady state: every movement is even and repeats itself, nothing begins, ends, appears or disappears,"
-          " light, weather and framing stay the same. Continuous smooth motion from the first to the last frame, and the last moment flows straight back into the first. Nobody speaks and all lips stay closed.")
+          " light, weather and framing stay the same. The light is even and constant from the first to the last frame, nothing pulses, flickers or grows brighter. Continuous smooth motion from the first to the last frame, and the last moment flows straight back into the first. Nobody speaks and all lips stay closed.")
 RULES = ("An endless clip has exactly one shot, no spoken line and no film. The action is one steady state that repeats by itself: hair and coat in an even wind, breathing, a small fire, floating, swaying, a turning object, driving at one speed. "
-         "Write no single events (a jump, a hit, a look that changes, somebody who comes or goes), nothing that piles up, no 'then' and no 'finally', and no movement of the camera. No sparks, embers, snow, smoke, mist or heavy rain close to the camera, not even if they are in the picture: they change their pattern at the join. Hair, cloth, breathing, a small flame and soft light are better. The sound is one even background without music. Take 5 seconds if the user names no length. With start_picture the pose, the direction and the framing come from the picture: look at it first with look_at and write only what moves.")
+         "Write no single events (a jump, a hit, a look that changes, somebody who comes or goes), nothing that piles up, no 'then' and no 'finally', and no movement of the camera. The light is even: write nothing that pulses, flickers, blinks or glows brighter and softer, because it has another strength at the join. No sparks, embers, snow, smoke, mist or heavy rain close to the camera, not even if they are in the picture: they change their pattern at the join. Hair, cloth, breathing, a small flame and soft light are better. The sound is one even background without music. Take 5 seconds if the user names no length. With start_picture the pose, the direction and the framing come from the picture: look at it first with look_at and write only what moves.")
 
 
 GIFS = ((960, 25), (800, 12.5), (640, 12.5), (480, 12.5), (360, 12.5))  # width and pictures per second, the best one that is small enough is kept
@@ -97,6 +97,13 @@ def frames(sec):
 def moving(text):
     """The action without words about a direction: the model writes them from its imagination, the picture knows better."""
     return re.sub(r",? ?\b(?:facing|looking|turned|gazing|with (?:her|his|their|its) back) (?:away|toward|towards|to|at|out|over|into)\b[^,.;]*", "", text)
+
+
+def steady(text):
+    """Takes out what breaks a loop: the general rule that the camera follows somebody who stands up, and light that pulses."""
+    text = re.sub(r" ?If somebody stands up, the camera moves[^.]*\.", "", text)
+    text = re.sub(r"\b(?:(?:softly|gently|slowly|evenly|steadily) )*(?:puls(?:es|e|ates|ate)|throbs?|brightens? and dims?)\b[^,.;\n]*", "stays even", text)
+    return re.sub(r"\b(?:pulsing|pulsating|throbbing)\b", "even", text)
 
 
 def whole_picture(a):
@@ -186,7 +193,7 @@ def install():
             g = build0(a, prefix)
         c = g["cond"]["inputs"]
         head, mark, tail = c["prompt"].partition("\n\noverall_soundscape:")
-        c["prompt"] = head + STEADY + mark + tail
+        c["prompt"] = steady(head) + STEADY + mark + tail
         return close(g, frames(a["seconds"]), "NoiraH3LoopEase" in bridge.http("/object_info"))
 
     def video_guide(a):

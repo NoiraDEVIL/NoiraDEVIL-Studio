@@ -66,7 +66,7 @@ It invents the joke, films it upright and gives you the title and the caption to
 
 ### Endless clips and GIFs
 
-Switch on **Loop** and the end of the clip flows into its beginning. Below a finished loop there is a button that makes a GIF under 10 MB, ready for Discord.
+Switch on **Loop** and the end of the clip flows into its beginning. The program checks the join itself: if the end does not fit, the calmest part goes there and back. Below a finished loop there is a button that makes a GIF under 10 MB, ready for Discord.
 
 This one is 4 seconds long:
 
