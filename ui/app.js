@@ -26,7 +26,7 @@ async function gifButton(f){
   if(!await loops.get(f))return null;
   const b=tl('button','main gif','Направи GIF');b.dataset.gif=f;
   const say=()=>{const g=gifs.get(f);document.querySelectorAll('.gif').forEach(x=>{if(x.dataset.gif===f)paint(x,g)});paint(b,g)};
-  const paint=(x,g)=>{x.disabled=g==='busy';x.textContent=g==='busy'?T('Правя GIF…'):g?T('GIF готов')+' · '+g+' MB':T('Направи GIF')};
+  const paint=(x,g)=>{x.disabled=g==='busy';x.textContent=g==='busy'?T('Правя GIF…'):g?T('Покажи GIF')+' · '+g+' MB':T('Направи GIF')};
   paint(b,gifs.get(f));
   b.onclick=async()=>{gifs.set(f,'busy');say();try{gifs.set(f,(await api('/api/gif',{f})).mb)}catch(x){gifs.delete(f);note(x.message)}say()};
   return b}

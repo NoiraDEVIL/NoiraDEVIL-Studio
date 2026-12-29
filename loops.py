@@ -1,4 +1,7 @@
 """Endless clips: the end of the clip flows into its beginning. It adds to bridge.py without changing it. The nodes for it are by pxl-pshr."""
+import ctypes
+import threading
+import time
 import os
 import re
 import subprocess
@@ -25,6 +28,42 @@ def is_loop(clip):
     return bool(m) and any(j["job"] == int(m[1]) and (j.get("args") or {}).get("loop") for j in bridge.load())
 
 
+def windows(folder):
+    """The open Explorer windows of this folder, the front one first."""
+    u, found = ctypes.windll.user32, []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def look(h, _):
+        kind, title = ctypes.create_unicode_buffer(64), ctypes.create_unicode_buffer(300)
+        u.GetClassNameW(ctypes.c_void_p(h), kind, 64)
+        u.GetWindowTextW(ctypes.c_void_p(h), title, 300)
+        if kind.value == "CabinetWClass" and u.IsWindowVisible(ctypes.c_void_p(h)) and re.match(re.escape(folder) + r"(?!\w)", title.value):
+            found.append(h)
+        return True
+    u.EnumWindows(look, None)
+    return found
+
+
+def show(path):
+    """Shows the file in its folder in front of the program. Windows opens a folder of a program in the background behind everything."""
+    folder = os.path.basename(os.path.dirname(path))
+    w = windows(folder)
+    if not w:
+        subprocess.Popen('explorer /select,"' + os.path.normpath(path) + '"')
+        for _ in range(40):
+            time.sleep(0.2)
+            w = windows(folder)
+            if w:
+                break
+    if w:
+        u, h = ctypes.windll.user32, ctypes.c_void_p(w[0])
+        if u.IsIconic(h):
+            u.ShowWindow(h, 9)
+        for place in (-1, -2):  # above everything for a moment, then a normal window again
+            u.SetWindowPos(h, ctypes.c_void_p(place), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0040)
+    return bool(w)
+
+
 def gif(clip):
     """Makes a GIF that runs for ever next to the clip, and shows it in its folder."""
     if not is_loop(clip):
@@ -47,7 +86,7 @@ def gif(clip):
             os.remove(tmp)
             raise ValueError("Клипът е твърде голям за GIF.")
         os.replace(tmp, out)
-    subprocess.Popen('explorer /select,"' + os.path.normpath(out) + '"')
+    threading.Thread(target=show, args=(out,), daemon=True).start()
     return {"ok": True, "name": os.path.basename(os.path.dirname(out)) + "/" + os.path.basename(out), "mb": round(os.path.getsize(out) / 1e6, 1)}
 
 
