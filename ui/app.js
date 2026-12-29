@@ -18,7 +18,19 @@ function md(box,t){
       if(m=l.match(/^\s*(?:([-*•])|(\d+)[.)]) (.+)/)){p=null;const k=m[2]?'OL':'UL';if(!list||list.tagName!==k){list=el(k);if(m[2])list.start=+m[2];box.append(list)}const li=el('li');inline(li,m[3]);list.append(li);return}
       list=null;if(p)p.append(el('br'));else{p=el('p');box.append(p)}inline(p,l)})})}
 
-function media(f){const b=el('button','shot'),i=el('img');b.dataset.file=f;b.setAttribute('aria-label',T('Отвори ')+f);i.src=url('thumb',f);i.alt='';i.onload=()=>{b.classList.toggle('tall',i.naturalHeight>i.naturalWidth);down()};b.append(i);if(f.endsWith('.mp4'))b.classList.add('vid');b.onclick=()=>show(f,true);return b}
+// a finished endless clip gets a button that makes a GIF, on the screen and in the conversation
+const loops=new Map(),gifs=new Map();
+async function gifButton(f){
+  if(!/^job\d+\//.test(f))return null;
+  if(!loops.has(f))loops.set(f,api('/api/loop?f='+encodeURIComponent(f)).then(r=>r.loop,()=>{loops.delete(f);return false}));
+  if(!await loops.get(f))return null;
+  const b=tl('button','main gif','Направи GIF');b.dataset.gif=f;
+  const say=()=>{const g=gifs.get(f);document.querySelectorAll('.gif').forEach(x=>{if(x.dataset.gif===f)paint(x,g)});paint(b,g)};
+  const paint=(x,g)=>{x.disabled=g==='busy';x.textContent=g==='busy'?T('Правя GIF…'):g?T('GIF готов')+' · '+g+' MB':T('Направи GIF')};
+  paint(b,gifs.get(f));
+  b.onclick=async()=>{gifs.set(f,'busy');say();try{gifs.set(f,(await api('/api/gif',{f})).mb)}catch(x){gifs.delete(f);note(x.message)}say()};
+  return b}
+function media(f){const b=el('button','shot'),i=el('img');b.dataset.file=f;b.setAttribute('aria-label',T('Отвори ')+f);i.src=url('thumb',f);i.alt='';i.onload=()=>{b.classList.toggle('tall',i.naturalHeight>i.naturalWidth);down()};b.append(i);if(f.endsWith('.mp4')){b.classList.add('vid');gifButton(f).then(g=>{if(g&&b.parentNode&&!b.parentNode.closest('dialog')){b.after(g);down()}})}b.onclick=()=>show(f,true);return b}
 function jobText(j){return j.kind==='film'?'Сглобявам филма…':j.state==='waiting'?(j.kind==='video'?'Клипът чака видеокартата.':'Снимката чака видеокартата.'):j.kind==='video'?(j.best?'Правя клипа с 50 стъпки. Често отнема над 20 минути.':'Правя клипа. Отнема около 6 минути.'):'Правя снимката. Отнема около минута.'}
 function waitRow(j){const w=el('div','wait'),on=j.state==='sent'&&jobs.find(x=>x.state==='sent')===j;if(on)w.dataset.run=1;const s=tl('span','',jobText(j));if(on)s.append(el('small','step'),el('i','bar'));w.append(el('div',j.state==='sent'?'spin':'dot'),s);const b=tl('button','','Откажи');b.onclick=()=>api('/api/cancel',{job:j.id}).then(tick,e=>note(e.message));w.append(b);return w}
 function fillJob(box){
@@ -133,8 +145,7 @@ function show(f,play){
   if(vid&&/^job\d+\//.test(f)){const n=picked.indexOf(f);add(n<0?'Избери за филм':'Махни от филма',()=>{n<0?picked.push(f):picked.splice(n,1);setTab('video');show(f)},n<0?'main':'')}
   if(!vid){add('Направи клип от снимката',()=>say(T('Направи клип, който започва от снимката {f}: ',{f})),'main');add('Запази като герой',()=>openSet('cast_',{file:f}))}
   if(vid)add('Ефекти',()=>openFx(f));
-  if(vid&&/^job\d+\//.test(f))api('/api/loop?f='+encodeURIComponent(f)).then(r=>{if(!r.loop||onScreen!==f)return;m.loop=true;
-    const b=tl('button','main','Направи GIF');b.onclick=async()=>{b.disabled=true;b.textContent=T('Правя GIF…');try{const g=await api('/api/gif',{f});b.textContent=T('GIF готов')+' · '+g.mb+' MB'}catch(x){b.textContent=T('Направи GIF');note(x.message)}b.disabled=false};a.append(b)}).catch(()=>{});
+  if(vid)gifButton(f).then(b=>{if(!b||onScreen!==f)return;m.loop=true;a.prepend(b)});
   if(!f.startsWith('films/'))add('Провери за дефекти',()=>say(T('Погледни {f} и ми кажи има ли дефекти.',{f})));mark()}
 $('#menu').onclick=()=>{$('#side').showModal();chats()};$('#side').onclick=e=>{if(e.target===$('#side'))$('#side').close()};
 function setTab(k){tab=k;document.querySelectorAll('#tabs [data-k]').forEach(b=>b.classList.toggle('on',b.dataset.k===k));grid()}

@@ -40,7 +40,7 @@
 :is([data-look=sword],[data-look=game],[data-look=casino],[data-look=tape],[data-look=anime]).home #text::placeholder{color:#ffd9de;font-weight:600}
 :is([data-look=sword],[data-look=game],[data-look=casino],[data-look=tape],[data-look=anime]).home.watch :is(#log,#form){display:none}
 :is([data-look=sword],[data-look=game],[data-look=casino],[data-look=tape],[data-look=anime]).home.watch #back{display:block;position:fixed;right:3vw;bottom:34px;z-index:7;font:34px/1 var(--hit);border:0;background:none;color:#fff}
-:is([data-look=sword],[data-look=game],[data-look=casino],[data-look=tape],[data-look=anime]).home.watch #acts{position:fixed;left:3vw;bottom:32px;z-index:7;padding:0}
+:is([data-look=sword],[data-look=game],[data-look=casino],[data-look=tape],[data-look=anime]).home.watch #acts{position:fixed;left:3vw;bottom:84px;z-index:7;padding:0}
 :is([data-look=sword],[data-look=game],[data-look=casino],[data-look=tape],[data-look=anime]).home.watch #acts button{border-color:#fff;color:#fff;background:none}
 #name{font-family:Impact,sans-serif}
 
