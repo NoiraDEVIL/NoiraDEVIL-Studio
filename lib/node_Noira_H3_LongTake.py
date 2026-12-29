@@ -198,5 +198,46 @@ class NoiraH3TailIn:
         return (samples,)
 
 
-NODE_CLASS_MAPPINGS = {"NoiraH3KeepLatent": NoiraH3KeepLatent, "NoiraH3StoredLatent": NoiraH3StoredLatent, "NoiraH3LongTake": NoiraH3LongTake, "NoiraH3TailOut": NoiraH3TailOut, "NoiraH3TailIn": NoiraH3TailIn}
+class NoiraH3LoopEase:
+    """The step from the last frame of a loop to its first one is often a little bigger than the others. This spreads what is too much over the
+    frames on both sides, by moving each picture along its own movement. Nothing is blended, so nothing is seen twice."""
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"images": ("IMAGE",), "optical_flow": ("OPTICAL_FLOW",), "frames": ("INT", {"default": 10, "min": 1, "max": 40})}}
+    RETURN_TYPES, FUNCTION, CATEGORY = ("IMAGE",), "go", "NoiraDEVIL/H3 Long Take"
+
+    @torch.inference_mode()
+    def go(self, images, optical_flow, frames):
+        import comfy.model_management as mm
+        from comfy_extras.void_noise_warp import RaftOpticalFlow
+        n, h, w, _ = images.shape
+        k = min(frames, n // 4)
+        if k < 1:
+            return (images,)
+        mm.load_model_gpu(optical_flow)
+        dev = optical_flow.load_device
+        pic = lambda i: images[i % n].permute(2, 0, 1).to(dev, torch.float32)
+
+        def flow(a, b):
+            f = RaftOpticalFlow(optical_flow.model)(pic(a), pic(b)).float()[None]
+            small = F.interpolate(f, scale_factor=0.125, mode="area")  # one smooth movement, rain and sparks do not pull at the picture
+            small = F.avg_pool2d(F.pad(small, (1, 1, 1, 1), mode="replicate"), 3, 1)
+            return F.interpolate(small, size=(h, w), mode="bicubic", align_corners=False)[0]
+
+        end, start = flow(n - 1, 0) - flow(n - 2, n - 1), flow(0, n - 1) - flow(1, 0)
+        y, x = torch.meshgrid(torch.arange(h, device=dev, dtype=torch.float32), torch.arange(w, device=dev, dtype=torch.float32), indexing="ij")
+
+        def move(i, f, much):
+            grid = torch.stack(((x - f[0] * much) * 2 / (w - 1) - 1, (y - f[1] * much) * 2 / (h - 1) - 1), -1)[None]
+            return F.grid_sample(pic(i)[None], grid, mode="bicubic", padding_mode="border", align_corners=True)[0].clamp(0, 1).permute(1, 2, 0).to(images)
+
+        out = images.clone()
+        for i in range(k):
+            t = (k - i) / (k + 1)
+            much = 0.5 * t * t * (3 - 2 * t)
+            out[n - 1 - i], out[i] = move(n - 1 - i, end, much), move(i, start, much)
+        return (out,)
+
+
+NODE_CLASS_MAPPINGS = {"NoiraH3LoopEase": NoiraH3LoopEase, "NoiraH3KeepLatent": NoiraH3KeepLatent, "NoiraH3StoredLatent": NoiraH3StoredLatent, "NoiraH3LongTake": NoiraH3LongTake, "NoiraH3TailOut": NoiraH3TailOut, "NoiraH3TailIn": NoiraH3TailIn}
 NODE_DISPLAY_NAME_MAPPINGS = {"NoiraH3KeepLatent": "NoiraDEVIL H3 Keep Latent", "NoiraH3StoredLatent": "NoiraDEVIL H3 Stored Latent", "NoiraH3LongTake": "NoiraDEVIL H3 Long Take"}

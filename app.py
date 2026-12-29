@@ -22,6 +22,7 @@ import titles
 import loras
 import rules
 import sheets
+import loops
 import song
 import talk
 import update
@@ -534,6 +535,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(list_chats())
             if u.path == "/api/chat":
                 return self.send(read_chat(q.get("id")))
+            if u.path == "/api/loop":
+                return self.send({"loop": loops.is_loop(bridge.find(q.get("f", ""), (".mp4",)))})
             if u.path == "/api/gallery":
                 return self.send(gallery())
             if u.path == "/api/settings":
@@ -760,6 +763,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/join":
                 text, bad = bridge.join_clips({"jobs": a.get("jobs"), "title": a.get("title") or "Film"})
                 return self.send({"error": text} if bad else {"ok": True}, code=400 if bad else 200)
+            if self.path == "/api/gif":
+                return self.send(loops.gif(bridge.find(str(a.get("f") or ""), (".mp4",))))
             if self.path == "/api/folder":
                 d = {"image": bridge.OUTDIR, "video": bridge.VIDDIR, "film": bridge.FILMDIR, "skills": ext.SKILLS}[a.get("kind")]
                 os.makedirs(d, exist_ok=True)
@@ -930,6 +935,7 @@ def main():
     ext.start_servers()
     bridge.on_film = film_done
     sheets.install()
+    loops.install()
     if brain.serve():
         threading.Thread(target=bridge.worker, daemon=True).start()
     threading.Thread(target=watch, daemon=True).start()

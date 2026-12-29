@@ -19,7 +19,7 @@ def windows_language():
 
 
 DEFAULT = {"lang": windows_language(), "about": "", "comfy_dir": "", "quality": "fast", "lora": "", "model": "", "video_model": "", "picture_model": "",
-           "gpu_layers": -1, "context": 16384, "thinking": 1024, "temperature": 0.7, "skills_off": [], "servers": {}, "updates": True, "internet": False, "one_take": False, "wing_stay": False, "wing_look": False, "voice_lang": "", "voice_reply": "talk", "voice_icon": False, "voice_live": True, "voice_fast": False, "review": True, "voice_who": "noira", "found": {}}
+           "gpu_layers": -1, "context": 16384, "thinking": 1024, "temperature": 0.7, "skills_off": [], "servers": {}, "updates": True, "internet": False, "one_take": False, "loop": False, "wing_stay": False, "wing_look": False, "voice_lang": "", "voice_reply": "talk", "voice_icon": False, "voice_live": True, "voice_fast": False, "review": True, "voice_who": "noira", "found": {}}
 
 
 def settings():
@@ -59,7 +59,7 @@ def change(a):
         new["lang"] = a["lang"]
     if a.get("quality") in ("fast", "best"):
         new["quality"] = a["quality"]
-    for k in ("updates", "internet", "one_take", "wing_stay", "review"):
+    for k in ("updates", "internet", "one_take", "loop", "wing_stay", "review"):
         if isinstance(a.get(k), bool):
             new[k] = a[k]
     if "lora" in a:

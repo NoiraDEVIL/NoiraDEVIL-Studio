@@ -64,6 +64,10 @@ Press **One take** and the film becomes one continuous shot in one place, up to 
 
 It invents the joke, films it upright and gives you the title and the caption too.
 
+### Endless clips and GIFs
+
+Switch on **Loop** and the end of the clip flows into its beginning. Below a finished loop there is a button that makes a GIF under 10 MB, ready for Discord.
+
 ### Effects without generating
 
 Pick **Effects** in the menu and a new conversation opens with everything it can draw with code: titles, fire, lightning, embers, a turning metal ring, a glossy ball, a crystal, a growing bar chart, end credits and lines of text. Click one, or just write:
@@ -217,6 +221,8 @@ The code is under the [GNU GPL 3.0](LICENSE.txt). The ND logo, the signature, No
 The winged sister in some of the interface art is a character of **@Skyepilled**.
 
 Special thanks to **[Roycho](https://github.com/roycho87)**: the protection that keeps long clips steady is the Geiru Context Suite (GPL-3.0), downloaded from its own page. The way two parts are handed over also uses ideas from [H3 Motion Context](https://github.com/NikoDemon80/ComfyUI-H3-Motion-Context) by NikoDemon80.
+
+Endless clips use [ComfyUI-MiniMaxH3-Loop](https://github.com/pxl-pshr/ComfyUI-MiniMaxH3-Loop) by **pxl-pshr** (GPL-3.0), included with the program.
 
 The skills Continuity, Voice and sound, Story and Fights use ideas from the H3 Director Kit by **King Stanky** (MIT).
 

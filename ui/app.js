@@ -133,6 +133,8 @@ function show(f,play){
   if(vid&&/^job\d+\//.test(f)){const n=picked.indexOf(f);add(n<0?'Избери за филм':'Махни от филма',()=>{n<0?picked.push(f):picked.splice(n,1);setTab('video');show(f)},n<0?'main':'')}
   if(!vid){add('Направи клип от снимката',()=>say(T('Направи клип, който започва от снимката {f}: ',{f})),'main');add('Запази като герой',()=>openSet('cast_',{file:f}))}
   if(vid)add('Ефекти',()=>openFx(f));
+  if(vid&&/^job\d+\//.test(f))api('/api/loop?f='+encodeURIComponent(f)).then(r=>{if(!r.loop||onScreen!==f)return;m.loop=true;
+    const b=tl('button','main','Направи GIF');b.onclick=async()=>{b.disabled=true;b.textContent=T('Правя GIF…');try{const g=await api('/api/gif',{f});b.textContent=T('GIF готов')+' · '+g.mb+' MB'}catch(x){b.textContent=T('Направи GIF');note(x.message)}b.disabled=false};a.append(b)}).catch(()=>{});
   if(!f.startsWith('films/'))add('Провери за дефекти',()=>say(T('Погледни {f} и ми кажи има ли дефекти.',{f})));mark()}
 $('#menu').onclick=()=>{$('#side').showModal();chats()};$('#side').onclick=e=>{if(e.target===$('#side'))$('#side').close()};
 function setTab(k){tab=k;document.querySelectorAll('#tabs [data-k]').forEach(b=>b.classList.toggle('on',b.dataset.k===k));grid()}
@@ -158,6 +160,7 @@ $('#form').onsubmit=async e=>{
   e.preventDefault();const text=$('#text').value.trim();if((!text&&!files.length)||uploading||wasRunning)return;
   const f=files;try{await keepLora();if(!chat)chat=(await api('/api/new',fxChat?{mode:'effects'}:pcChat?{mode:'computer'}:{})).id;fxChat=pcChat=false;await api('/api/send',{id:chat,text,files:f,voice:talking||!!convo});files=[];shelf();$('#text').value='';grow();ver=-1;wasRunning=true;speakTurn(chat);draw(await api('/api/chat?id='+chat));chats();tick()}catch(x){talking=false;note(x.message)}};
 function mode(q){document.querySelectorAll('#mode [data-q]').forEach(b=>{b.classList.toggle('on',b.dataset.q===q);b.setAttribute('aria-pressed',b.dataset.q===q)});$('#mode span').textContent=T(q==='best'?'Клипове с 50 стъпки, без турбо':'Клипове с 4 стъпки, с турбо')}
+$('#looped').onclick=()=>api('/api/settings',{loop:$('#looped').getAttribute('aria-pressed')!=='true'}).then(load,x=>note(x.message));
 $('#onetake').onclick=()=>api('/api/settings',{one_take:$('#onetake').getAttribute('aria-pressed')!=='true'}).then(load,x=>note(x.message));
 $('#mode').onclick=e=>{const q=e.target.dataset.q;if(q)api('/api/settings',{quality:q}).then(load,x=>note(x.message))};
 $('#stop').onclick=()=>api('/api/stop',{id:chat});
