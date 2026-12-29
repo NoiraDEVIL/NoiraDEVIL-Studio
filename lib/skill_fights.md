@@ -47,5 +47,9 @@ attack, contact, answer, counter: "She drives the sword down at the shoulder, th
 
 ## Longer fights
 Plan a film, one exchange per scene. The upper hand changes in every scene, and what is broken stays broken. Name the last scene's price: a lost weapon, a torn wing, the bridge is gone.
+- The seam: a scene ends in the middle of a movement that is easy to go on with, and 'ends' says which: "She slides back to the LEFT on wet stone, sword low in her right hand." The next 'starts' has the same words, and its first shot goes on with this movement.
+- In every 'ends' and 'starts': who is LEFT and RIGHT, which weapon is in which hand, what is broken. A lost weapon stays where it fell.
+- A breath of 2 seconds is allowed once in the film, before the last exchange: they circle each other, always moving.
+- Only the last scene may end quietly, after the fight is decided. If the user wants a hug, a talk or a reconciliation, it gets this scene for itself, without blows.
 
 Invent new moves, places and endings every time. Never use the sentences of this text.

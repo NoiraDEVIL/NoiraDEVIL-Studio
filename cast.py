@@ -59,6 +59,9 @@ def put(a, pic_path=None):
             os.makedirs(DIR, exist_ok=True)
             shutil.copyfile(pic_path, os.path.join(DIR, f))
             c[style] = f
+            c["sheet"] = {**(c.get("sheet") or {}), style: a.get("sheet") is True}
+            if a.get("sheet") is True:
+                c.update({k: a[k] for k in ("look_anime", "keep") if k in a})
         if not c["photo"] and not c["anime"]:
             raise ValueError("Добави снимка на героя.")
         save([x for x in items if x["id"] != cid] + [c] if not old else [c if x["id"] == cid else x for x in items])
@@ -83,8 +86,10 @@ def ref(c, style, inp):
     return "studio/" + f
 
 
-def look(c, style):
-    return (c.get("look_anime") if style == "anime" else "") or c["look"]
+def look(c, style, plain=False):
+    text = (c.get("look_anime") if style == "anime" else "") or c["look"]
+    # the reference is a character sheet: one being, seen three times
+    return text if plain or not (c.get("sheet") or {}).get(style) else text.rstrip(". ") + ", one single " + ("person" if re.search(r"\b(man|woman|person|girl|boy|guy|lady)\b", text, re.I) else "character") + " in all three views"
 
 
 def keep(c):

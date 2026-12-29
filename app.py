@@ -10,6 +10,7 @@ if sys.stdout is None or sys.stderr is None:  # started without a console
     sys.stdout = sys.stderr = open(os.path.join(HERE, "studio.log"), "a", encoding="utf-8", buffering=1)
 import brain
 import bridge
+import review
 import cast
 import check
 import discord
@@ -20,6 +21,7 @@ import web
 import titles
 import loras
 import rules
+import sheets
 import song
 import talk
 import update
@@ -146,7 +148,7 @@ def instructions(s):
 
 
 def all_tools():
-    return api_tools() + ([ext.READ] if any(x["on"] for x in ext.skills()) else []) + discord.tools() + ext.outside_tools()
+    return api_tools() + ([ext.READ] if any(x["on"] for x in ext.skills()) else []) + [review.TOOL] + discord.tools() + ext.outside_tools()
 
 
 def read_ahead():
@@ -168,13 +170,15 @@ brain.state["prewarm"] = read_ahead
 def for_model(messages, room, mode=""):
     """The newest part of the conversation that fits into the model's memory, cut only at a user message."""
     clean, now = [], max((i for i, m in enumerate(messages) if m["role"] == "user"), default=0)
+    # only the newest request that needs skills carries them, so "go on" still has them and old ones take no room
+    skilled = next((i for i in range(len(messages) - 1, -1, -1) if messages[i]["role"] == "user" and not messages[i].get("songs") and ext.skill_now(str(messages[i]["content"]))), -1)
     for i, m in enumerate(messages):
         x = {k: m[k] for k in ("role", "content", "tool_calls", "tool_call_id") if k in m}
         if m.get("seen"):
             x["content"] = (x["content"] + "\n\n" + "\n".join(f"[Attached picture {s['file']}. The vision model sees: {s['text']}]" for s in m["seen"])).strip()
         if i < now and x.get("tool_calls"):  # a finished plan is long and is saved on the disk
             x["tool_calls"] = [song.short_call(k) for k in x["tool_calls"]]
-        if m["role"] == "user" and not m.get("songs"):
+        if i == skilled:
             x["content"] += ext.skill_now(str(m["content"]))
         if i == now and mode in ("effects", "computer"):
             x["content"] += "\n\n[" + (EFFECTS if mode == "effects" else COMPUTER).strip() + "]"
@@ -232,6 +236,8 @@ def use_tool(t, name, args, messages=()):
         return song.CALLS[name](args)
     if name == "read_skill":
         return ext.read_skill(args)
+    if name == "make_again":
+        return review.use(args)
     if name == "send_discord":
         def say(line):
             m = next(m for m in reversed(messages) if m["role"] == "assistant")
@@ -329,7 +335,7 @@ def run_turn(cid):
                 break
             for call in m["tool_calls"]:
                 name = call["function"]["name"]
-                t["status"] = {"look_at": "Гледам файла…", "research": "Търся в интернет…", "make_title": "Правя заглавието…", "read_page": "Чета страницата…", "make_image": "Пускам снимката…", "make_video": "Пускам клипа…", "plan_film": "Измислям историята…", "join_clips": "Сглобявам филма…", "read_skill": "Чета умението…", "listen_song": "Слушам песента…", "plan_music_video": "Измислям видеоклипа…", "make_music_video": "Пускам клиповете…"}.get(name, "Чета правилата…" if name in bridge.CALLS else "Използвам инструмент…")
+                t["status"] = {"look_at": "Гледам файла…", "research": "Търся в интернет…", "make_title": "Правя заглавието…", "read_page": "Чета страницата…", "make_image": "Пускам снимката…", "make_character_sheet": "Пускам чаректър шийта…", "save_character_sheet": "Запазвам героя…", "make_video": "Пускам клипа…", "plan_film": "Измислям историята…", "join_clips": "Сглобявам филма…", "read_skill": "Чета умението…", "listen_song": "Слушам песента…", "plan_music_video": "Измислям видеоклипа…", "make_music_video": "Пускам клиповете…"}.get(name, "Чета правилата…" if name in bridge.CALLS else "Използвам инструмент…")
                 try:
                     args = json.loads(call["function"]["arguments"] or "{}")
                 except ValueError:
@@ -747,6 +753,8 @@ class Handler(BaseHTTPRequestHandler):
                 if a.get("id") in TURNS:
                     TURNS[a["id"]]["stop"] = True
                 return self.send({"ok": True})
+            if self.path == "/api/remake":
+                return self.send({"ok": review.again(a.get("job"))})
             if self.path == "/api/cancel":
                 return self.send({"ok": bridge.cancel_job(str(a.get("job")))})
             if self.path == "/api/join":
@@ -765,6 +773,21 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, KeyError, RuntimeError) as e:
             return self.send({"error": str(e)}, code=400)
         self.send({"error": "not found"}, code=404)
+
+
+def reviewed(jobs, text, fix):
+    """Writes under a finished film what the check has seen."""
+    for c in list_chats():
+        if any(m.get("job") in jobs for m in read_chat(c["id"])["messages"]):
+            with LOCK:
+                if TURNS.get(c["id"], {}).get("running"):
+                    return
+                full = read_chat(c["id"])
+                full["messages"].append({"role": "assistant", "content": text, "fix": fix})
+                write_chat(full)
+                t = TURNS.setdefault(c["id"], {"running": False, "text": "", "status": "", "error": "", "stop": False, "version": 0})
+                t["version"] += 1
+            return
 
 
 def film_done(title, jobs, num, lost):
@@ -906,9 +929,11 @@ def main():
     apply(ext.settings())
     ext.start_servers()
     bridge.on_film = film_done
+    sheets.install()
     if brain.serve():
         threading.Thread(target=bridge.worker, daemon=True).start()
     threading.Thread(target=watch, daemon=True).start()
+    threading.Thread(target=review.loop, args=(lambda: busy_now() or any(j["state"] == "waiting" for j in bridge.load()), reviewed, ext.settings), daemon=True).start()
     try:
         s.serve_forever()
     finally:

@@ -1,5 +1,5 @@
 """Settings, skills, outside tools (MCP) and model files of NoiraDEVIL Studio."""
-import base64, glob, hashlib, io, json, os, queue, re, shutil, subprocess, threading, time, urllib.parse, urllib.request, uuid, zipfile
+import base64, glob, hashlib, io, json, os, queue, random, re, shutil, subprocess, threading, time, urllib.parse, urllib.request, uuid, zipfile
 
 import brain
 import finder
@@ -19,7 +19,7 @@ def windows_language():
 
 
 DEFAULT = {"lang": windows_language(), "about": "", "comfy_dir": "", "quality": "fast", "lora": "", "model": "", "video_model": "", "picture_model": "",
-           "gpu_layers": -1, "context": 16384, "thinking": 1024, "temperature": 0.7, "skills_off": [], "servers": {}, "updates": True, "internet": False, "one_take": False, "wing_stay": False, "wing_look": False, "voice_lang": "", "voice_reply": "talk", "voice_icon": False, "voice_live": True, "voice_fast": False, "voice_who": "noira", "found": {}}
+           "gpu_layers": -1, "context": 16384, "thinking": 1024, "temperature": 0.7, "skills_off": [], "servers": {}, "updates": True, "internet": False, "one_take": False, "wing_stay": False, "wing_look": False, "voice_lang": "", "voice_reply": "talk", "voice_icon": False, "voice_live": True, "voice_fast": False, "review": True, "voice_who": "noira", "found": {}}
 
 
 def settings():
@@ -59,7 +59,7 @@ def change(a):
         new["lang"] = a["lang"]
     if a.get("quality") in ("fast", "best"):
         new["quality"] = a["quality"]
-    for k in ("updates", "internet", "one_take", "wing_stay"):
+    for k in ("updates", "internet", "one_take", "wing_stay", "review"):
         if isinstance(a.get(k), bool):
             new[k] = a[k]
     if "lora" in a:
@@ -226,7 +226,7 @@ READ = {"type": "function", "function": {"name": "read_skill", "description": "R
                                      "part": {"type": "integer", "description": "1 is the beginning. Long texts have more parts."}}, "required": ["name"]}}}
 
 
-def read_skill(a):
+def read_skill(a, dice=None):
     sid = str(a.get("name", "")).strip().lstrip("/")
     if sid not in [s["id"] for s in skills() if s["on"]]:
         return "There is no such skill. Available: " + ", ".join(s["id"] for s in skills() if s["on"]), True
@@ -238,6 +238,8 @@ def read_skill(a):
         return "This file is not in the skill.", True
     with open(p, encoding="utf-8", errors="replace") as f:
         text = parse(f.read())[1]
+    # a line "Sparks: a | b | c" shows only three of them, others every time: a small model always takes the first idea
+    text = re.sub(r"^Sparks: (.+)$", lambda m: "\n".join("- " + x.strip() for x in random.Random(dice).sample(m.group(1).split("|"), min(3, m.group(1).count("|") + 1))), text, flags=re.M)
     size, n = 9000, max(1, int(a.get("part") or 1))
     parts = max(1, -(-len(text) // size))
     return f"[{sid}, part {min(n, parts)} of {parts}]\n" + text[(min(n, parts) - 1) * size:min(n, parts) * size], False
@@ -250,10 +252,15 @@ def skill_index():
 
 
 def skill_now(asked):
-    """Goes behind the user's message: a skill whose words are in it is named as the first step."""
+    """Goes behind the user's message: the skills whose words are in it, already opened. Asking the model to open them costs a whole step of thinking. Long ones are only named."""
     now = [s["id"] for s in skills() if s["on"] and s["words"] and re.search(rf"\b(?:{s['words']})", asked, re.I)]
     if "musicvideo" in now and not re.search(r"lyrics?|лирик|текст", asked, re.I):  # a video for a song that is already there
         now = [x for x in now if x != "songs"]
+    if "fights" in now:  # these two want calm endings and spoken lines, a fight needs the opposite and has its own rules for sides and hands
+        now = [x for x in now if x not in ("continuity", "voice")]
+    texts = [read_skill({"name": x}, asked)[0] for x in now]  # the same request always gets the same text, because it is built again for every step
+    if now and sum(map(len, texts)) < 9500 and not any(" of 1]" not in t[:60] for t in texts):
+        return "\n\n[Skills for this request. They are open already, do not call read_skill for them. Follow them.]\n" + "\n\n".join(texts) + "\n[End of the skills. The request of the user stands above them.]"
     return "\n\n[This request needs: " + ", ".join(now) + ". If you have not read it in this conversation, call read_skill for it first, before any other tool.]" if now else ""
 
 

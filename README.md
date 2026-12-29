@@ -36,7 +36,9 @@ Photos, paintings, anime. Made with MiniMax H3 Image from one description each.
 
 ### The same character, every time
 
-Add your own invented character from a picture and give them a name and a voice. After that the name is enough. This is Noira, as a photo and as anime:
+Add your own invented character from a picture and give them a name and a voice. After that the name is enough. Or ask for a **character sheet**: a person, a monster, a robot or an animal, from the front, from the back and with the face close up, in 16 megapixels. Say "make it more detailed" for a finer version, choose one, and it is used from then on.
+
+This is Noira, as a photo and as anime:
 
 <table>
 <tr><td><img src="docs/pic_rooftop.jpg" alt="Noira with her sword on a rooftop"></td><td><img src="docs/pic_noodles.jpg" alt="Anime Noira in a noodle bar"></td></tr>
@@ -101,7 +103,7 @@ One menu at the top changes the whole program. Pick the one that fits your mood.
 - **Fast or Quality.** Fast makes a clip in 4 steps. Quality uses 50.
 - **Your LoRAs.** Pick one, write its trigger words once, and they go into every prompt by themselves.
 - **Your rules.** Tell it things like "always night" or forbid words you are tired of. It works from the next message.
-- **Skills the agent opens by itself.** Ask for a fight, a film or a cinematic shot, and it reads the matching skill first: Fights, Story and film, Camera and shots. You can edit them or switch them off. The fight rules build on tests published in [h3-combat-impact](https://github.com/ayase0307/h3-combat-impact) (MIT).
+- **Skills the agent opens by itself.** Ask for a fight, a film or a cinematic shot, and it reads the matching skill first: Fights, Story and film, Camera and shots, Continuity, Voice and sound. You can edit them or switch them off. The fight rules build on tests published in [h3-combat-impact](https://github.com/ayase0307/h3-combat-impact) (MIT).
 - **Internet search, if you want it.** Off by default. Switch it on under Settings, General, and the agent looks up characters, places and periods on Wikipedia, Wikidata, Fandom and AniList.
 - **Your own skills and tools.** Add more skills, or connect MCP servers.
 - **Choose your own H3 models.** Put a MiniMax H3 `.safetensors` file into `models/diffusion_models` and pick it under **Settings, Model**, separately for clips and pictures. *Automatic* keeps the default.
@@ -215,6 +217,8 @@ The code is under the [GNU GPL 3.0](LICENSE.txt). The ND logo, the signature, No
 The winged sister in some of the interface art is a character of **@Skyepilled**.
 
 Special thanks to **[Roycho](https://github.com/roycho87)**: the protection that keeps long clips steady is the Geiru Context Suite (GPL-3.0), downloaded from its own page. The way two parts are handed over also uses ideas from [H3 Motion Context](https://github.com/NikoDemon80/ComfyUI-H3-Motion-Context) by NikoDemon80.
+
+The skills Continuity, Voice and sound, Story and Fights use ideas from the H3 Director Kit by **King Stanky** (MIT).
 
 Control of the computer is [Wingmode](https://github.com/fursonek/wingmode) by **[fursonek](https://github.com/fursonek)** (Apache-2.0), downloaded from its own page.
 

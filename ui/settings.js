@@ -52,6 +52,7 @@ function general(b){const s=conf.settings;if(news)version(b);else fresh().then(n
   b.append(row('Език','',pick([['en','English'],['bg','Български'],['ru','Русский']],s.lang,async v=>{await send('/api/settings',{lang:v});refresh()})));
   const a=inp(s.about,'Например: пиши кратко, филмите ми са в стил аниме.','area');a.rows=7;
   const l=el('label','stack');l.append(el('b','',T('Какво да знае моделът за теб')),a);b.append(l,btn('Запази',()=>send('/api/settings',{about:a.value}).then(()=>say_('Запазено')),'main'));
+  b.append(row('Проверка на готовите филми','Щом филмът стане, моделът търси двойници и сменени места и ти пише в разговора. Отнема около минута, докато видеокартата е свободна.',sw(conf.settings.review,on=>send('/api/settings',{review:on}),T('Проверка на готовите филми'))));
   b.append(row('Търсене в интернет','Агентът търси герои, места и епохи в Wikipedia, Fandom и AniList. Навън излизат само търсените думи.',sw(conf.settings.internet,on=>send('/api/settings',{internet:on}),T('Търсене в интернет'))));
   b.append(row('Рестартиране','Нужно е само ако си променил файл на програмата. Разговорите и настройките остават.',btn('Рестартирай',()=>again())))}
 function model(b){const s=conf.settings,set=o=>send('/api/settings',o);
