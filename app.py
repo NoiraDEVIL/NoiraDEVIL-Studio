@@ -23,6 +23,7 @@ import loras
 import rules
 import sheets
 import loops
+import ultra
 import song
 import talk
 import update
@@ -382,7 +383,7 @@ def public_jobs():
     out = []
     for j in bridge.load():
         files = j.get("files", []) if j.get("kind") == "film" else [("job%03d/" % j["job"] if j.get("kind") == "video" else "") + f for f in j.get("files", [])]
-        out.append({"id": j["id"], "job": j["job"], "kind": j.get("kind", "image"), "state": j["state"], "time": j["time"], "files": files, "error": j.get("error", ""), "best": j.get("args", {}).get("quality") == "best", "film": j.get("film", ""), "scene": j.get("scene", 0)})
+        out.append({"id": j["id"], "job": j["job"], "kind": j.get("kind", "image"), "state": j["state"], "time": j["time"], "files": files, "error": j.get("error", ""), "best": j.get("args", {}).get("quality") == "best", "ultra": j.get("args", {}).get("quality") == "ultra", "film": j.get("film", ""), "scene": j.get("scene", 0)})
     return out
 
 
@@ -936,6 +937,7 @@ def main():
     bridge.on_film = film_done
     sheets.install()
     loops.install()
+    ultra.install()
     if brain.serve():
         threading.Thread(target=bridge.worker, daemon=True).start()
     threading.Thread(target=watch, daemon=True).start()

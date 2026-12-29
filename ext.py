@@ -57,7 +57,7 @@ def change(a):
         new["voice_reply"] = a["voice_reply"]
     if a.get("lang") in ("bg", "en", "ru"):
         new["lang"] = a["lang"]
-    if a.get("quality") in ("fast", "best"):
+    if a.get("quality") in ("ultra", "fast", "best"):
         new["quality"] = a["quality"]
     for k in ("updates", "internet", "one_take", "loop", "wing_stay", "review"):
         if isinstance(a.get(k), bool):

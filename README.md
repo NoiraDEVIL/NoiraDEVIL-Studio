@@ -108,7 +108,7 @@ One menu at the top changes the whole program. Pick the one that fits your mood.
 ## What is inside
 
 - **A chat that does the work.** It makes, checks and repairs. Send it a picture and it can see it.
-- **Fast or Quality.** Fast makes a clip in 4 steps. Quality uses 50.
+- **Ultra fast, Fast or Quality.** Ultra fast makes a clip in 2 steps, to try an idea. Fast uses 4. Quality uses 50.
 - **Your LoRAs.** Pick one, write its trigger words once, and they go into every prompt by themselves.
 - **Your rules.** Tell it things like "always night" or forbid words you are tired of. It works from the next message.
 - **Skills the agent opens by itself.** Ask for a fight, a film or a cinematic shot, and it reads the matching skill first: Fights, Story and film, Camera and shots, Continuity, Voice and sound. You can edit them or switch them off. The fight rules build on tests published in [h3-combat-impact](https://github.com/ayase0307/h3-combat-impact) (MIT).
@@ -150,6 +150,7 @@ For a film, the plan is saved first: story, characters, places and what is true 
 | MiniMax H3 Image | Pictures | 22 GB |
 | H3 text encoder | Understands the descriptions | 27 GB |
 | [pi-H3](https://huggingface.co/Lakonik/pi-H3) turbo LoRA | Clips in 4 steps instead of 50 (Fast) | 0.6 GB |
+| [pi-H3 1.5](https://huggingface.co/Lakonik/pi-H3) 2-step LoRA | Clips in 2 steps (Ultra fast), optional | 0.6 GB |
 | [Muse-Glimmer 1.5 30B](https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF) | The chat model that does the thinking | 16 GB |
 | [Qwen3-VL 8B](https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF) | Sees pictures and checks clips | 6 GB |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) | Runs the chat and vision models | 0.8 GB |

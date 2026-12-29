@@ -140,8 +140,8 @@ def have(name):
     """One downloadable model file is here and whole, in any version we can use."""
     if name.endswith(".gguf"):
         return any(p and check.sound(p) for p in (os.path.join(HERE, "models", name), finder.path(name)))
-    group = next((g for g in (VIDEO, TEXT, PICTURE, VVAE, AVAE, IVAE, TURBO) if name in g), (name,))
-    folder = {VIDEO: "diffusion_models", PICTURE: "diffusion_models", TEXT: "text_encoders", TURBO: "loras"}.get(group, "vae")
+    group = next((g for g in (VIDEO, TEXT, PICTURE, VVAE, AVAE, IVAE, TURBO, ULTRA) if name in g), (name,))
+    folder = {VIDEO: "diffusion_models", PICTURE: "diffusion_models", TEXT: "text_encoders", TURBO: "loras", ULTRA: "loras"}.get(group, "vae")
     return whole(folder, *group)
 
 
@@ -266,6 +266,7 @@ TEXT = ("qwen3vl_32b_minimax_h3_int8_convrot.safetensors",)
 PICTURE = ("minimax_h3_image_pruned_int8_convrot.safetensors",)
 VVAE, AVAE, IVAE = ("minimax_h3_video_vae_fp16.safetensors",), ("minimax_h3_audio_vae_fp32.safetensors",), ("minimax_h3_image_vae_fp16.safetensors",)
 TURBO = ("minimax_pi_h3_1_5_4step_fl2va_pruned_rank_64_fp16.safetensors",)
+ULTRA = ("minimax_pi_h3_1_5_2step_fl2va_pruned_rank_64_fp16.safetensors",)
 
 
 def whole(folder, *names):
@@ -311,6 +312,8 @@ def parts():
             (ORG + "vae/" + AVAE[0], os.path.join(m, "vae"), 0.61), (HF + "Kijai/MiniMax-H3_comfy/resolve/main/loras/pi-H3/" + TURBO[0], os.path.join(m, "loras"), 0.58)]},
         {"id": "guard", "name": "Защита за дълги клипове (Geiru Context Suite от Roycho)", "ok": guard_here(), "soft": True, "get": [
             (gh + "roycho87/geiru_context_suite/archive/" + GUARD[1] + ".zip", "node:" + GUARD[0], 0.024)]},
+        {"id": "ultra", "name": "Свръхбързи клипове (pi-H3 1.5 с 2 стъпки)", "ok": whole("loras", *ULTRA), "soft": True, "get": [
+            (HF + "Kijai/MiniMax-H3_comfy/resolve/main/loras/pi-H3/" + ULTRA[0], os.path.join(m, "loras"), 0.58)]},
         {"id": "sight", "name": "Очи за екрана (чат моделът вижда картината)", "ok": bool(brain.eyes_file()) or "muse-glimmer-1.5-30b" not in str(brain.CONFIG["model"]).lower(), "soft": True, "get": [
             (HF + "unsloth/Muse-Glimmer-1.5-30B-GGUF/resolve/3fd47b689ebdc2e160b537717cae869a85e1811a/" + brain.EYES, own, 1.66)]},
     ]

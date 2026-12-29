@@ -31,7 +31,7 @@ async function gifButton(f){
   b.onclick=async()=>{gifs.set(f,'busy');say();try{gifs.set(f,(await api('/api/gif',{f})).mb)}catch(x){gifs.delete(f);note(x.message)}say()};
   return b}
 function media(f){const b=el('button','shot'),i=el('img');b.dataset.file=f;b.setAttribute('aria-label',T('Отвори ')+f);i.src=url('thumb',f);i.alt='';i.onload=()=>{b.classList.toggle('tall',i.naturalHeight>i.naturalWidth);down()};b.append(i);if(f.endsWith('.mp4')){b.classList.add('vid');gifButton(f).then(g=>{if(g&&b.parentNode&&!b.parentNode.closest('dialog')){b.after(g);down()}})}b.onclick=()=>show(f,true);return b}
-function jobText(j){return j.kind==='film'?'Сглобявам филма…':j.state==='waiting'?(j.kind==='video'?'Клипът чака видеокартата.':'Снимката чака видеокартата.'):j.kind==='video'?(j.best?'Правя клипа с 50 стъпки. Често отнема над 20 минути.':'Правя клипа. Отнема около 6 минути.'):'Правя снимката. Отнема около минута.'}
+function jobText(j){return j.kind==='film'?'Сглобявам филма…':j.state==='waiting'?(j.kind==='video'?'Клипът чака видеокартата.':'Снимката чака видеокартата.'):j.kind==='video'?(j.best?'Правя клипа с 50 стъпки. Често отнема над 20 минути.':j.ultra?'Правя клипа с 2 стъпки. Отнема около 4 минути.':'Правя клипа. Отнема около 6 минути.'):'Правя снимката. Отнема около минута.'}
 function waitRow(j){const w=el('div','wait'),on=j.state==='sent'&&jobs.find(x=>x.state==='sent')===j;if(on)w.dataset.run=1;const s=tl('span','',jobText(j));if(on)s.append(el('small','step'),el('i','bar'));w.append(el('div',j.state==='sent'?'spin':'dot'),s);const b=tl('button','','Откажи');b.onclick=()=>api('/api/cancel',{job:j.id}).then(tick,e=>note(e.message));w.append(b);return w}
 function fillJob(box){
   const list=jobs.filter(j=>j.job===+box.dataset.job),key=JSON.stringify(list.map(j=>[j.id,j.state,j.files]));
@@ -170,7 +170,7 @@ document.ondragover=e=>e.preventDefault();document.ondrop=e=>{e.preventDefault()
 $('#form').onsubmit=async e=>{
   e.preventDefault();const text=$('#text').value.trim();if((!text&&!files.length)||uploading||wasRunning)return;
   const f=files;try{await keepLora();if(!chat)chat=(await api('/api/new',fxChat?{mode:'effects'}:pcChat?{mode:'computer'}:{})).id;fxChat=pcChat=false;await api('/api/send',{id:chat,text,files:f,voice:talking||!!convo});files=[];shelf();$('#text').value='';grow();ver=-1;wasRunning=true;speakTurn(chat);draw(await api('/api/chat?id='+chat));chats();tick()}catch(x){talking=false;note(x.message)}};
-function mode(q){document.querySelectorAll('#mode [data-q]').forEach(b=>{b.classList.toggle('on',b.dataset.q===q);b.setAttribute('aria-pressed',b.dataset.q===q)});$('#mode span').textContent=T(q==='best'?'Клипове с 50 стъпки, без турбо':'Клипове с 4 стъпки, с турбо')}
+function mode(q){document.querySelectorAll('#mode [data-q]').forEach(b=>{b.classList.toggle('on',b.dataset.q===q);b.setAttribute('aria-pressed',b.dataset.q===q)});$('#mode span').textContent=T(q==='best'?'Клипове с 50 стъпки, без турбо':q==='ultra'?'Клипове с 2 стъпки, най-бързо':'Клипове с 4 стъпки, с турбо')}
 $('#looped').onclick=()=>api('/api/settings',{loop:$('#looped').getAttribute('aria-pressed')!=='true'}).then(load,x=>note(x.message));
 $('#onetake').onclick=()=>api('/api/settings',{one_take:$('#onetake').getAttribute('aria-pressed')!=='true'}).then(load,x=>note(x.message));
 $('#mode').onclick=e=>{const q=e.target.dataset.q;if(q)api('/api/settings',{quality:q}).then(load,x=>note(x.message))};
