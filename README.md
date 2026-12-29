@@ -68,6 +68,10 @@ It invents the joke, films it upright and gives you the title and the caption to
 
 Switch on **Loop** and the end of the clip flows into its beginning. Below a finished loop there is a button that makes a GIF under 10 MB, ready for Discord.
 
+This one is 4 seconds long:
+
+<img src="docs/loop_sword.gif" alt="An endless clip of Noira with her sword in a stone hall between two fires">
+
 ### Effects without generating
 
 Pick **Effects** in the menu and a new conversation opens with everything it can draw with code: titles, fire, lightning, embers, a turning metal ring, a glossy ball, a crystal, a growing bar chart, end credits and lines of text. Click one, or just write:
