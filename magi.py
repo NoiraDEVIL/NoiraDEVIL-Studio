@@ -49,7 +49,7 @@ MORE = (MODEL + "magi2_experts_2bit_to_4bit.safetensors", "diffusion_models/magi
 SAVED_AS = {"ear_vae_44k.pyt": "ear_vae.pyt"}  # the name the nodes look for
 
 # seconds up to, width, height, minutes measured on an RTX 4070 Ti SUPER with 16 GB and 32 GB of memory
-SIZES = ((5, 1280, 720, 7), (10, 896, 512, 7), (20, 640, 352, 9), (30, 640, 352, 15))
+SIZES = ((5, 1280, 720, 7), (10, 896, 512, 7), (20, 640, 352, 9), (30, 640, 352, 11))
 FPS, SHOTS, WPS = 12.5, 8, 2.2
 BLOCKED = re.compile(r"\b(nude|naked|nsfw|topless|porn\w*|sex(ual|y)?|erotic\w*|genital\w*|nipple\w*|lingerie|child(ren)?|kids?|teen\w*|underage|loli|minor)\b", re.I)
 ASKS = re.compile(r"clip|video|film|movie|scene|trailer|fight|battle|duel|клип|видео|филм|сцен|трейлър|бой|битк|бит(ка|ки)|дуел|екшън|екшен|фильм|ролик|трейлер|бит[вк]|драк|magi|маги", re.I)
@@ -332,6 +332,9 @@ def graph(a, prefix, info):
         g["small1"] = {"class_type": "MAGI2HomeSmallSteps", "inputs": {"model": ["lora", 0], "vae": vae, "small_steps": 1, "scale": 0.6}}
         g["small2"] = {"class_type": "MAGI2HomeSmallSteps", "inputs": {"model": ["small1", 0], "vae": vae, "small_steps": steps - 2, "scale": 0.75}}
         g["run"]["inputs"]["model"] = ["small2", 0]
+    elif a["seconds"] > 10 and a.get("quality") != "best":  # long clips: all steps but two at three quarters of the size, 10 instead of 14 minutes for 30 seconds
+        g["small1"] = {"class_type": "MAGI2HomeSmallSteps", "inputs": {"model": ["lora", 0], "vae": vae, "small_steps": steps - 2, "scale": 0.75}}
+        g["run"]["inputs"]["model"] = ["small1", 0]
     if a["start_picture"]:
         name = "studio/magi_" + hashlib.sha1(a["start_picture"].encode()).hexdigest()[:12] + ".png"
         os.makedirs(os.path.join(bridge.INPUT, "studio"), exist_ok=True)

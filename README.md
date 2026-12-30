@@ -65,7 +65,7 @@ It runs on a normal PC thanks to **[mamad8](https://github.com/mamad8c)**, the m
 | 5 seconds | 1280x720 | about 7 minutes |
 | 10 seconds | 896x512 | about 7 minutes |
 | 20 seconds | 640x352 | about 9 minutes |
-| 30 seconds | 640x352 | about 15 minutes |
+| 30 seconds | 640x352 | about 11 minutes |
 
 The clips are then made smooth, with 24 frames per second. MAGI-2 is optional, a download of 219 GB under **Settings, Installation**, and it is for **non-commercial use only**.
 
