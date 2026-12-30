@@ -181,7 +181,7 @@ def start_comfy():
         if ours:
             cmd += ["--whitelist-custom-nodes", *ours, "--reserve-vram", "0", "--fast-disk", "--async-offload", "2", "--disable-comfy-compiler", "--disable-cuda-graphs"]
         log = open(os.path.join(HERE, "comfy.log"), "w", encoding="utf-8")
-        RUN["proc"] = subprocess.Popen(cmd, cwd=d, stdin=subprocess.DEVNULL, stdout=log, stderr=log, creationflags=NOWIN)
+        RUN["proc"] = subprocess.Popen(cmd, cwd=d, stdin=subprocess.DEVNULL, stdout=log, stderr=log, creationflags=NOWIN | 0x4000)  # below normal: the mouse and other programs go first
         brain.tie(RUN["proc"])
 
 
@@ -236,6 +236,10 @@ def progress():
         return None
     text = text[text.rfind("Prompt executed") + 1:]
     m = re.findall(r"\|\s*(\d+)/(\d+) \[", text)
+    if g := re.findall(r"Step (\d+) of (\d+), ", text):  # MAGI-2 writes its steps in words, each one when it is done
+        return [int(g[-1][0]), int(g[-1][1])]
+    if g := re.findall(r"About \d+ s for the (\d+) steps", text):
+        return [0, int(g[-1])]
     return [int(m[-1][0]), int(m[-1][1])] if m else [0, 0]
 
 

@@ -259,3 +259,7 @@ body.home:not([data-look=game]):not([data-look=classic]):not([data-look=script])
 [data-look=casino].home .idea b,[data-look=casino].home .idea.on b{font-size:min(1.35vw,2.6vh)}
 [data-look=manga].home .idea b{font-size:min(1.2vw,19px);padding:3px 6px}
 [data-look=game].home .idea b{font-size:min(4vw,7.8vh)}[data-look=game].home .idea.on b{font-size:min(5.8vw,11.4vh)}
+/* while a clip or a picture is made, the video card has no time for effects: the window stays still, so that the mouse does not stutter */
+.busy :is(*,*::before,*::after),.busy::before,.busy::after{transition:none!important;animation:none!important}
+.busy #blade,.busy #sign,.busy #blade img:last-child{filter:none!important}
+.busy .spin{animation:s 2s steps(8) infinite!important}

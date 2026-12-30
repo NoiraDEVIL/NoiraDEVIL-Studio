@@ -50,8 +50,10 @@ SAVED_AS = {"ear_vae_44k.pyt": "ear_vae.pyt"}  # the name the nodes look for
 
 # seconds up to, width, height, minutes measured on an RTX 4070 Ti SUPER with 16 GB and 32 GB of memory
 SIZES = ((5, 1280, 720, 7), (10, 896, 512, 7), (20, 640, 352, 9), (30, 640, 352, 11))
-FPS, SHOTS, WPS = 12.5, 8, 2.2
+FPS, SHOTS, WPS = 12.5, 10, 2.4
 BLOCKED = re.compile(r"\b(nude|naked|nsfw|topless|porn\w*|sex(ual|y)?|erotic\w*|genital\w*|nipple\w*|lingerie|child(ren)?|kids?|teen\w*|underage|loli|minor)\b", re.I)
+TALK = re.compile(r"диало[гз]|реплик|разговар|разговор|говор[ия]|отговар|отвеча|казва|каже|кажат|думи|скаж|dialog|\blines?\b|\btalk|\bsays?\b|\bspeak|\bspoken|\bconversation", re.I)
+MUTE = re.compile(r"без\s+(\w+\s+)?(диало[гз]\w*|реплик|думи|говор|разговор|слов)|не\s+(говор|казва)|мълч|молч|\b(no|without)\s+(any\s+)?(dialog|lines?|speech|talk|words)|silent", re.I)
 ASKS = re.compile(r"clip|video|film|movie|scene|trailer|fight|battle|duel|клип|видео|филм|сцен|трейлър|бой|битк|бит(ка|ки)|дуел|екшън|екшен|фильм|ролик|трейлер|бит[вк]|драк|magi|маги", re.I)
 
 # What is changed in the nodes, so that they run on Windows with 32 GB of memory. (file, old, new)
@@ -227,6 +229,28 @@ def times(shots, seconds):
     return out
 
 
+def bare(name):
+    return re.sub(r"^(the|a|an) ", "", str(name or "").strip(), flags=re.I)
+
+
+def called(a, who):
+    """The name of a speaker: a saved character or one of the others."""
+    people = cast.people()
+    return people[who]["name"] if who in a["characters"] else "The " + who
+
+
+def wish():
+    """The user's newest message, from the conversation that was saved last. (text, how often he has written there)"""
+    try:
+        d = os.path.join(bridge.HERE, "chats")
+        f = max((os.path.join(d, x) for x in os.listdir(d) if x.endswith(".json")), key=os.path.getmtime)
+        with open(f, encoding="utf-8") as h:
+            said = [str(m.get("content") or "") for m in json.load(h)["messages"] if m.get("role") == "user"]
+        return said[-1], f"{f}{len(said)}"
+    except (OSError, ValueError, KeyError, IndexError):
+        return "", ""
+
+
 def dot(t):
     t = re.sub(r"\s+", " ", str(t or "")).strip()
     return t if not t or t[-1] in ".!?\"" else t + "."
@@ -247,11 +271,11 @@ def prompt(a, refs):
             c, n = people[cid], n + 1
             refs.append(("image", cast.ref(c, a["style"], bridge.INPUT)))
             sheet = (c.get("sheet") or {}).get(a["style"])
-            notes.append(f"@Image{n}: {c['name']}. {dot(cast.look(c, a['style'], True))} Keep {cast.keep(c)}. " + ("The picture shows the same single character from several sides. Leave out its layout, its poses and its background." if sheet else "Leave out the pose and the background."))
+            notes.append(f"@Image{n}: {c['name']}. {dot(cast.look(c, a['style'], True))} Keep {cast.keep(c)}. " + ("The picture shows the same single character from several sides. Leave out its layout, its poses and its background." if sheet else "If the picture shows several views, they are all the same one person. Leave out the layout, the pose and the background."))
         if a["prop"] != "none":
             c, n = cast.things()[a["prop"]], n + 1
             refs.append(("image", cast.ref(c, a["style"], bridge.INPUT)))
-            notes.append(f"@Image{n}: {c['name']}. {dot(cast.look(c, a['style'], True))} Keep its shape, size and material. Leave out the background.")
+            notes.append(f"@Image{n}: {c['name']}. {dot(cast.look(c, a['style'], True))} Keep its shape, size and material. " + ("Draw it in the same style as the people, with the same lines and shading, not as a photograph. " if a["style"] == "anime" and not c.get("anime") else "") + "Leave out the background.")
     speak = [c for c in chars if any(s["line"] and s["speaker"] == c for s in shots)]
     for c in speak:
         f = voice_file(c) if len(voices) < 2 else ""
@@ -263,18 +287,18 @@ def prompt(a, refs):
         notes.append("The first frame is given. Keep its people, faces, clothes, place, light and framing, and go on from there.")
     photo, tall = a["style"] == "photo", a.get("tall")
     who = [f"{people[c]['name']} speaks with {people[c].get('voice') or 'a natural voice'}." for c in speak]
-    who += [f"The {o['name']}: {dot(o['look'])}" for o in a["others"]]
+    who += [f"The {o['name']}: {dot(o['look'])}" + (f" Speaks with {o.get('voice') or 'a voice that fits this body'}, clearly different from every other voice." if any(s["line"] and s["speaker"] == o["name"] for s in shots) else "") for o in a["others"]]
     out = [("Reference notes\n" + "\n".join(notes)) if notes else "",
-           f"Overview\nGenerate a {T}-second " + ("realistic live-action film" if photo else "2D-animated Japanese cel animation with clean dark outlines, flat colours and painted backgrounds") + f" in {'portrait 9:16' if tall else 'landscape 16:9'} with {len(shots)} shot{'s' if len(shots) > 1 else ''}. "
+           f"Overview\nGenerate a {T}-second " + ("realistic live-action film" if photo else "2D-animated Japanese anime film of the highest quality, drawn by hand, with clean dark outlines of changing thickness, layered cel shading with a warm light side and a cool shadow side, a thin rim light and richly painted backgrounds") + f" in {'portrait 9:16' if tall else 'landscape 16:9'} with {len(shots)} shot{'s' if len(shots) > 1 else ''}. "
            + dot(a["story"]) + " The first frame is already in motion.",
            ("Subjects\n" + "\n".join(who)) if who else "", "Space\n" + dot(a["place"])]
     line, heard = [], []
     for i, (s, (b, e)) in enumerate(zip(shots, times(shots, T)), 1):
         text = f"{b:.1f}-{e:.1f} seconds, shot {i}\n" + lens(s, i == 1) + dot(s["action"])
         if s["line"]:
-            text += f" {people[s['speaker']]['name']} says" + (f", {s['emotion'].rstrip('.')}" if s["emotion"] else "") + f": \"{s['line']}\""
-            heard.append(f"{people[s['speaker']]['name']}'s line at about {b + (0.6 if e - b > 2 else 0.2):.1f} seconds, close and clear.")
-            if len(chars) > 1:
+            text += f" {called(a, s['speaker'])} says" + (f", {s['emotion'].rstrip('.')}" if s["emotion"] else "") + f": \"{s['line']}\""
+            heard.append(f"{called(a, s['speaker'])}'s line at about {b + (0.6 if e - b > 2 else 0.2):.1f} seconds, close and clear.")
+            if len(chars) + len(a["others"]) > 1:
                 text += " Nobody else speaks and their lips stay closed."
         text += " " + bridge.MOVES[s.get("move") or ("push in" if s["camera"] == "close-up" else "still")]
         if s["ends"]:
@@ -284,7 +308,7 @@ def prompt(a, refs):
         line.append(text)
     out.append("Shot-by-shot timeline\n" + "\n\n".join(line))
     out.append("Sound\n" + dot(a["sound"] or "Quiet natural sound of the place") + (" " + " ".join(heard) if heard else "") + (" Music: " + dot(a["music"]) if a["music"] else " No music."))
-    out.append("Visual requirements\n" + ("Real skin with fine pores, natural matte skin, real fabric, metal and stone, one clear main light. Motion blur only on fast movements. " if photo else "The same clean line work and colours in every shot. ") + "Faces, hands and feet stay clear and complete.")
+    out.append("Visual requirements\n" + ("Real skin with fine pores, natural matte skin, real fabric, metal and stone, one clear main light. Motion blur only on fast movements. " if photo else "The same line work, shading and colours in every shot. Detailed eyes with a clear iris and highlight, single strands and folds are drawn, hair and clothes move with their own weight. The background has depth: near, middle and far. ") + "Faces, hands and feet stay clear and complete.")
     count = [f"exactly one {people[c]['name']}" for c in chars] + [f"exactly one {o['name']}" for o in a["others"] if o["one"]]
     cuts = [f"{x[0]:g}" for x in times(shots, T)[1:]]
     out.append(f"Continuity\nThe whole duration is {T} seconds" + (f" with cuts at {', '.join(cuts)} seconds" if cuts else " in one shot without a cut") + "." + (f" There is {', '.join(count)} in the whole video." if count else "")
@@ -367,6 +391,9 @@ def text_(v, n=600):
     return re.sub(r"[<>\[\]@]+", " ", str(v or "")).strip()[:n]
 
 
+SAID = {}
+
+
 def order(a):
     """Checks the wish of the chat model and puts the clip into the queue."""
     chars = a.get("characters") or []
@@ -375,20 +402,24 @@ def order(a):
     shots = [shots] if isinstance(shots, dict) else shots
     if not isinstance(shots, list) or not 1 <= len(shots) <= SHOTS or not all(isinstance(s, dict) for s in shots):
         return f"Give 1 to {SHOTS} shots.", True
+    others = [o for o in (a.get("others") or []) if isinstance(o, dict) and text_(o.get("name")) and text_(o.get("look"))][:4]
+    others = [{"name": bare(text_(o["name"], 60)), "look": text_(o["look"], 500), "voice": text_(o.get("voice"), 160), "one": o.get("many") is not True} for o in others]
+    known = {o["name"].lower(): o["name"] for o in others}
     out = []
     for i, s in enumerate(shots, 1):
         try:
             sec = max(0.0, min(12.0, float(s.get("seconds") or 0)))
         except (TypeError, ValueError):
             sec = 0.0
-        s = {k: text_(s.get(k)) for k in ("camera", "action", "speaker", "line", "emotion", "angle", "move", "ends", "sound")}
+        s = {k: text_(s.get(k), 900) for k in ("camera", "action", "speaker", "line", "emotion", "angle", "move", "ends", "sound")}
         s["seconds"] = sec
         s["angle"], s["move"] = s["angle"] if s["angle"] in bridge.ANGLES else "", s["move"] if s["move"] in bridge.MOVES else ""
         s["camera"], s["speaker"], s["line"] = s["camera"] or "medium", s["speaker"].lower() or "none", s["line"].strip(" \"'")
         if s["camera"] not in bridge.CAMERAS or len(s["action"]) < 15:
             return f"Shot {i}: camera must be one of {', '.join(bridge.CAMERAS)}, and action needs a full sentence.", True
-        if s["line"] and s["speaker"] not in chars:
-            return f"Shot {i}: speaker must be one of the characters in the clip.", True
+        s["speaker"] = known.get(bare(s["speaker"]).lower(), s["speaker"])
+        if s["line"] and s["speaker"] not in [*chars, *known.values()]:
+            return f"Shot {i}: speaker must be somebody in the clip: {', '.join([*chars, *known.values()]) or 'nobody is there yet'}. Somebody who is not saved goes into 'others' first, with a look and a voice.", True
         out.append(s)
     try:
         sec = max(5, min(30, int(a.get("seconds") or 10)))
@@ -397,11 +428,15 @@ def order(a):
     if len(out) > sec / 1.9:
         return f"Too many shots: {len(out)}. {sec} seconds hold at most {int(sec / 1.9)}.", True
     words = sum(len(s["line"].split()) for s in out)
-    if words > sec * 1.8:
-        return f"Too many spoken words: {words}. {sec} seconds hold at most {int(sec * 1.8)}.", True
-    others = [o for o in (a.get("others") or []) if isinstance(o, dict) and text_(o.get("name")) and text_(o.get("look"))][:4]
+    if words > sec * WPS:
+        return f"Too many spoken words: {words}. {sec} seconds hold at most {int(sec * WPS)}. Shorten the lines, but keep every one that the user wrote himself.", True
+    said, where = wish()
+    if not words and TALK.search(said) and not MUTE.search(said) and SAID.get("where") != where:
+        SAID["where"] = where  # only once for a message: perhaps the user meant something else
+        return ("The user asked for speech and no shot has a line. Keep the story as it is and add the lines: speaker, line and emotion. Everybody can speak, also those in 'others'. "
+                "If the user did not mean spoken lines, send the same order again."), True
     args = {"model": "magi2", "place": text_(a.get("place")), "story": text_(a.get("story")), "characters": chars, "shots": out, "prop": a.get("prop") or "none",
-            "others": [{"name": re.sub(r"^(the|a|an) ", "", text_(o["name"], 60), flags=re.I), "look": text_(o["look"], 400), "one": o.get("many") is not True} for o in others],
+            "others": others,
             "sound": text_(a.get("sound")), "music": text_(a.get("music")), "style": a.get("style") or "photo", "seconds": sec, "start_picture": "", "film": "", "starts": "", "one_take": len(out) == 1, "lora": None,
             "tall": str(a.get("shape") or "") == "tall", "quality": a["quality"] if a.get("quality") in ("ultra", "fast", "best") else ext.settings()["quality"]}
     if len(args["place"]) < 10:
@@ -431,8 +466,9 @@ def order(a):
             "While it is made you cannot answer, so finish your message."), False
 
 
-RULES = ("One MAGI-2 clip is a whole little story of 5 to 30 seconds with up to 8 shots and hard cuts, so a wish of up to 30 seconds is ONE call without plan_film. About 2.5 to 4 seconds per shot. "
-         "'story' says in 2 sentences what happens and how it ends. People and beings who are not saved go into 'others' with a fixed look.")
+RULES = ("One MAGI-2 clip is a whole little story of 5 to 30 seconds with up to 10 shots and hard cuts, so a wish of up to 30 seconds is ONE call without plan_film. About 2.5 to 4 seconds per shot. "
+         "'story' says in 2 sentences what happens and how it ends. People and beings who are not saved go into 'others' with a fixed look and a voice, and they can speak too. "
+         "THE IDEA OF THE USER LEADS: everything the user said is in the order, nothing is swapped or left out, and you invent only what is still open.")
 
 
 def chosen():
@@ -447,6 +483,7 @@ def wants(a):
 
 def install():
     tools0, make0, build0, guide0, update0, skill0 = bridge.tools, bridge.CALLS["make_video"], bridge.build_video, bridge.CALLS["video_guide"], bridge.update, ext.skill_now
+    read0 = ext.read_skill
 
     def tools():
         t = tools0()
@@ -461,14 +498,16 @@ def install():
             p["story"] = {"type": "string", "description": only + "in English, 2 sentences: what happens from beginning to end, and how it ends."}
             p["others"] = {"type": "array", "maxItems": 4, "description": only + "people, monsters or machines that are not saved.", "items": {"type": "object", "properties": {
                 "name": {"type": "string", "description": "For example 'the stone giant'."}, "look": {"type": "string", "description": "Size, material, colours, clothes, weapon and how it moves."},
-                "many": {"type": "boolean", "description": "true for a group."}}, "required": ["name", "look"]}}
+                "voice": {"type": "string", "description": "How this one sounds, for example 'a very deep slow voice like grinding stone'. Needed if it speaks."}, "many": {"type": "boolean", "description": "true for a group."}}, "required": ["name", "look"]}}
             p["shape"] = {"type": "string", "enum": ["wide", "tall"], "description": only + "tall only for Shorts, TikTok and Reels."}
             s = p["shots"]["items"]["properties"]
-            s["ends"] = {"type": "string", "description": only + "what the picture shows at the end of the shot."}
+            s["line"] = {**s.get("line", {"type": "string"}), "description": "The spoken words, in English unless the user asks for another spoken language."}
+            s["speaker"] = {"type": "string", "description": "Who says the line: 'none', the id of a saved character, or for MAGI-2 also the name of somebody in 'others'."}
+            s["ends"] = {"type": "string", "description": only + "the last picture of the shot: who stands where, holds what, what is broken. The next shot begins there."}
             s["sound"] = {"type": "string", "description": only + "the one important sound of this shot."}
             s["seconds"] = {"type": "number", "description": only + "how long the shot is, 2 to 6."}
             p["shots"]["maxItems"], p["seconds"]["maximum"] = SHOTS, 30
-            p["shots"]["description"] += " H3 takes at most 3, MAGI-2 up to 8."
+            p["shots"]["description"] += " H3 takes at most 3, MAGI-2 up to 10."
             p["seconds"]["description"] = "H3: 5 to 10. MAGI-2: 5 to 30."
             if chosen():
                 x["description"] = "Make one clip of 5 to 30 seconds with sound and speech. THE USER HAS CHOSEN MAGI-2 FOR CLIPS. " + RULES + " Films longer than 30 seconds, funny shorts and endless clips are still made with H3."
@@ -505,12 +544,18 @@ def install():
         text, bad = guide0(a)
         return (ext.read_skill({"name": "magi2"})[0] if chosen() and any(s["id"] == "magi2" and s["on"] for s in ext.skills()) else text), bad
 
+    def read_skill(a, dice=None):
+        text, bad = read0(a, dice)
+        if not bad and chosen() and str(a.get("name", "")).strip().lstrip("/") in ("fights", "story", "voice", "camera", "continuity"):
+            text = "[Written for H3. For MAGI-2 take only ideas from it. Length, number of shots and form come from the skill magi2.]\n" + text
+        return text, bad
+
     def skill_now(asked):
         if chosen() and ASKS.search(asked) and any(s["id"] == "magi2" and s["on"] for s in ext.skills()):
             return ("\n\n[Skill for this request. It is open already, do not call read_skill for it. Follow it.]\n" + ext.read_skill({"name": "magi2"}, asked)[0] + "\n[End of the skill. The request of the user stands above it.]")
         return skill0(asked)
 
-    bridge.tools, bridge.build_video, bridge.update, ext.skill_now = tools, build_video, update, skill_now
+    bridge.tools, bridge.build_video, bridge.update, ext.skill_now, ext.read_skill = tools, build_video, update, skill_now, read_skill
     bridge.CALLS.update(make_video=make_video, video_guide=video_guide)
 
 

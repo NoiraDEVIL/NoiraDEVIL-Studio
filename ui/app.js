@@ -175,7 +175,7 @@ $('#looped').onclick=()=>api('/api/settings',{loop:$('#looped').getAttribute('ar
 $('#onetake').onclick=()=>api('/api/settings',{one_take:$('#onetake').getAttribute('aria-pressed')!=='true'}).then(load,x=>note(x.message));
 // which model makes the clips
 $('#eng').onchange=e=>api('/api/settings',{engine:e.target.value}).then(load,x=>{note(x.message);load()});
-function motor(m){const on=m==='magi'&&conf.magi;$('#eng').value=on?'magi':'h3';$('#eng').title=T(on?'MAGI-2: един клип от 5 до 30 секунди, до 8 сцени, с говор':'H3: клипове от 5 до 10 секунди и цели филми');
+function motor(m){const on=m==='magi'&&conf.magi;$('#eng').value=on?'magi':'h3';$('#eng').title=T(on?'MAGI-2: един клип от 5 до 30 секунди, до 10 сцени, с говор':'H3: клипове от 5 до 10 секунди и цели филми');
   $('#mp').disabled=$('#onetake').disabled=$('#looped').disabled=on;if(on){$('#mp').title=T('MAGI-2 сам избира размера според дължината');$('#mode span').textContent=T({ultra:'MAGI-2 с 6 стъпки, най-бързо',fast:'MAGI-2 с 8 стъпки',best:'MAGI-2 с 8 стъпки, най-добро качество'}[conf.settings.quality])}}
 // the size of the clips
 $('#mp').onchange=e=>api('/api/settings',{mp:+e.target.value}).then(load,x=>note(x.message));

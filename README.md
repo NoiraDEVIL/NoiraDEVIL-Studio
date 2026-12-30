@@ -56,7 +56,7 @@ Clips with voices, sound and camera moves, from 5 to 10 seconds each. Start from
 
 ### Stories of up to 30 seconds with MAGI-2
 
-Choose **MAGI-2** beside the clip buttons and one sentence becomes a whole little story: 5 to 30 seconds in one go, up to 8 shots with hard cuts, speech and sound. The agent has its own skill for it and writes the prompt the way the makers of the model recommend. Put a short recording next to a character (`characters/<name>_voice.wav`) and the character speaks with that voice.
+Choose **MAGI-2** beside the clip buttons and one sentence becomes a whole little story: 5 to 30 seconds in one go, up to 10 shots with hard cuts, speech and sound. Your idea leads, the agent fills in what you left open. It has its own skill for it and writes the prompt the way the makers of the model recommend. Everybody can speak, also a giant that you have just invented. Put a short recording next to a character (`characters/<name>_voice.wav`) and the character speaks with that voice.
 
 It runs on a normal PC thanks to **[mamad8](https://github.com/mamad8c)**, the maker of the [model files for home computers](https://huggingface.co/Mamad8/MAGI-2-experts-1-2-4-bit) and the [ComfyUI nodes](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad). Measured on an RTX 4070 Ti SUPER with 16 GB and 32 GB of RAM:
 

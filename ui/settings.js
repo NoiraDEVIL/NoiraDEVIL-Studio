@@ -133,7 +133,7 @@ async function look_(){if(looking)return;looking=true;looked=true;if(page==='set
 async function go_(p,d){say_('');try{await api(p,d||{});$('#set').close();chat=null;tick()}catch(e){say_(e.message)}}
 let magiOk=false,magiBest=false;
 function magiPart(b,m){b.append(el('h3','','MAGI-2 '+T('(по избор)')));
-  b.append(el('p','dim',T('Втори модел за клипове: до 30 секунди наведнъж, до 8 сцени, с говор и звук. Нужни са карта NVIDIA RTX с 16 GB, 32 GB памет и бърз NVMe диск.')));
+  b.append(el('p','dim',T('Втори модел за клипове: до 30 секунди наведнъж, до 10 сцени, с говор и звук. Нужни са карта NVIDIA RTX с 16 GB, 32 GB памет и бърз NVMe диск.')));
   const by=el('p','dim',T('Моделът е на Sand.ai. Файловете за домашен компютър и нодовете са направени от mamad8.')+' '),lk=(t,u)=>{const a=el('a','',t);a.href=u;a.target='_blank';a.rel='noopener noreferrer';by.append(a,' ')};
   lk('ComfyUI-MAGI2-Mamad','https://github.com/mamad8c/ComfyUI-MAGI2-Mamad');lk(T('Моделът'),'https://huggingface.co/Mamad8/MAGI-2-experts-1-2-4-bit');lk(T('Лицензът'),m.licence);b.append(by);
   if(m.ready)b.append(el('p','allgood',T('MAGI-2 е готов. Избери го до бутоните за клиповете.')));
