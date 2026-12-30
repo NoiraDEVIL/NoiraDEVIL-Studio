@@ -31,7 +31,7 @@ async function gifButton(f){
   b.onclick=async()=>{gifs.set(f,'busy');say();try{gifs.set(f,(await api('/api/gif',{f})).mb)}catch(x){gifs.delete(f);note(x.message)}say()};
   return b}
 function media(f){const b=el('button','shot'),i=el('img');b.dataset.file=f;b.setAttribute('aria-label',T('Отвори ')+f);i.src=url('thumb',f);i.alt='';i.onload=()=>{b.classList.toggle('tall',i.naturalHeight>i.naturalWidth);down()};b.append(i);if(f.endsWith('.mp4')){b.classList.add('vid');gifButton(f).then(g=>{if(g&&b.parentNode&&!b.parentNode.closest('dialog')){b.after(g);down()}})}b.onclick=()=>show(f,true);return b}
-function jobText(j){return j.kind==='film'?'Сглобявам филма…':j.state==='waiting'?(j.kind==='video'?'Клипът чака видеокартата.':'Снимката чака видеокартата.'):j.kind==='video'?(j.mp!==1&&!j.best?T('Правя клипа на {mp} мегапиксела.',{mp:j.mp}):j.best?'Правя клипа с 50 стъпки. Често отнема над 20 минути.':j.ultra?'Правя клипа с 2 стъпки. Отнема около 4 минути.':'Правя клипа. Отнема около 6 минути.'):'Правя снимката. Отнема около минута.'}
+function jobText(j){return j.kind==='film'?'Сглобявам филма…':j.state==='waiting'?(j.kind==='video'?'Клипът чака видеокартата.':'Снимката чака видеокартата.'):j.kind==='video'?(j.magi?T('Правя клип от {s} секунди с MAGI-2. Отнема около {m} минути.',{s:j.sec,m:j.sec<=10?7:j.sec<=20?9:15}):j.mp!==1&&!j.best?T('Правя клипа на {mp} мегапиксела.',{mp:j.mp}):j.best?'Правя клипа с 50 стъпки. Често отнема над 20 минути.':j.ultra?'Правя клипа с 2 стъпки. Отнема около 4 минути.':'Правя клипа. Отнема около 6 минути.'):'Правя снимката. Отнема около минута.'}
 function waitRow(j){const w=el('div','wait'),on=j.state==='sent'&&jobs.find(x=>x.state==='sent')===j;if(on)w.dataset.run=1;const s=tl('span','',jobText(j));if(on)s.append(el('small','step'),el('i','bar'));w.append(el('div',j.state==='sent'?'spin':'dot'),s);const b=tl('button','','Откажи');b.onclick=()=>api('/api/cancel',{job:j.id}).then(tick,e=>note(e.message));w.append(b);return w}
 function fillJob(box){
   const list=jobs.filter(j=>j.job===+box.dataset.job),key=JSON.stringify(list.map(j=>[j.id,j.state,j.files]));
@@ -173,6 +173,10 @@ $('#form').onsubmit=async e=>{
 function mode(q){document.querySelectorAll('#mode [data-q]').forEach(b=>{b.classList.toggle('on',b.dataset.q===q);b.setAttribute('aria-pressed',b.dataset.q===q)});$('#mode span').textContent=T(q==='best'?'Клипове с 50 стъпки, без турбо':q==='ultra'?'Клипове с 2 стъпки, най-бързо':'Клипове с 4 стъпки, с турбо')}
 $('#looped').onclick=()=>api('/api/settings',{loop:$('#looped').getAttribute('aria-pressed')!=='true'}).then(load,x=>note(x.message));
 $('#onetake').onclick=()=>api('/api/settings',{one_take:$('#onetake').getAttribute('aria-pressed')!=='true'}).then(load,x=>note(x.message));
+// which model makes the clips
+$('#eng').onchange=e=>api('/api/settings',{engine:e.target.value}).then(load,x=>{note(x.message);load()});
+function motor(m){const on=m==='magi'&&conf.magi;$('#eng').value=on?'magi':'h3';$('#eng').title=T(on?'MAGI-2: един клип от 5 до 30 секунди, до 8 сцени, с говор':'H3: клипове от 5 до 10 секунди и цели филми');
+  $('#mp').disabled=$('#onetake').disabled=$('#looped').disabled=on;if(on){$('#mp').title=T('MAGI-2 сам избира размера според дължината');$('#mode span').textContent=T({ultra:'MAGI-2 с 6 стъпки, най-бързо',fast:'MAGI-2 с 8 стъпки',best:'MAGI-2 с 8 стъпки, най-добро качество'}[conf.settings.quality])}}
 // the size of the clips
 $('#mp').onchange=e=>api('/api/settings',{mp:+e.target.value}).then(load,x=>note(x.message));
 function size(mp){const s=$('#mp'),k=v=>Math.sqrt(v*1048576/144),r=v=>Math.round(v/32)*32;s.replaceChildren(...[['Малки, за бързи проби',v=>v<.8],['Нормални',v=>v>=.8&&v<1.5],['Големи, за лица и подробности',v=>v>=1.5]].map(([t,ok])=>{const g=el('optgroup');g.label=T(t);

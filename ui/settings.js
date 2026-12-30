@@ -1,7 +1,7 @@
 let conf=null,page='general',edit=null,choose=null;
 const send=(p,b)=>api(p,b).then(load).catch(e=>say_(e.message));
 function say_(t){const m=$('#setmsg');m.textContent=T(t);m.hidden=!t;if(t)m.scrollIntoView({block:'nearest'})}
-async function load(){conf=await api('/api/settings');conf.cast=await api('/api/cast');conf.rules=await api('/api/rules');if(page==='setup'&&$('#set').open)conf.setup=await api('/api/setup');people=conf.cast.filter(c=>c.kind==='person').map(c=>c.name);lang=conf.settings.lang;paint();mode(conf.settings.quality);size(conf.settings.mp);{const b=$('#onetake'),on=!!conf.settings.one_take;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.title=T('Филмът е един непрекъснат кадър, без резове')}{const b=$('#looped'),on=!!conf.settings.loop;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.title=T('Краят на клипа преминава в началото, без да се вижда къде свършва. За отделни клипове без говор')}if($('#set').open)body()}
+async function load(){conf=await api('/api/settings');conf.cast=await api('/api/cast');conf.rules=await api('/api/rules');if(page==='setup'&&$('#set').open)conf.setup=await api('/api/setup');people=conf.cast.filter(c=>c.kind==='person').map(c=>c.name);lang=conf.settings.lang;paint();mode(conf.settings.quality);size(conf.settings.mp);motor(conf.settings.engine);{const b=$('#onetake'),on=!!conf.settings.one_take;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.title=T('Филмът е един непрекъснат кадър, без резове')}{const b=$('#looped'),on=!!conf.settings.loop;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.title=T('Краят на клипа преминава в началото, без да се вижда къде свършва. За отделни клипове без говор')}if($('#set').open)body()}
 async function openSet(p,e){page=p||page;edit=e||null;choose=null;say_('');if(!$('#set').open)$('#set').showModal();await load()}
 $('#gear').onclick=()=>openSet();$('#set').addEventListener('close',()=>{if(!chat)draw(null)});
 $('#setclose').onclick=()=>$('#set').close();
@@ -73,7 +73,7 @@ function chooser(b,names,go){const got=new Set;b.append(el('h3','',T(page==='ski
   if(!names.length)b.append(el('p','dim',T('Всичките вече са тук.')));
   names.forEach(n=>{const l=el('label','row'),i=el('input');i.type='checkbox';i.onchange=()=>i.checked?got.add(n):got.delete(n);l.append(el('span','',n),i);b.append(l)});
   const r=el('div','line');r.append(btn('Назад',()=>{choose=null;body()}));if(names.length)r.append(btn('Добави избраните',()=>{choose=null;go([...got])},'main'));b.append(r)}
-const OWN_SKILLS={songs:["Песни","Лирики и текст за стила за Suno."],fights:["Битки","Как се прави смислена битка: замах, удар, реакция, край."],story:["История и филм","Желание, пречка, обрат и край. За филми и дълги клипове."],camera:["Камера и кадри","Кога отблизо, кога отдалеч, ъгъл, движение и светлина."]};
+const OWN_SKILLS={songs:["Песни","Лирики и текст за стила за Suno."],fights:["Битки","Как се прави смислена битка: замах, удар, реакция, край."],story:["История и филм","Желание, пречка, обрат и край. За филми и дълги клипове."],magi2:["MAGI-2 клипове","Как се пише цяла малка история от 5 до 30 секунди за MAGI-2."],camera:["Камера и кадри","Кога отблизо, кога отдалеч, ъгъл, движение и светлина."]};
 function skills_(b){
   if(choose)return chooser(b,conf.local,n=>send('/api/skill/local',{names:n}));
   if(edit){const n=inp(edit.id,''),d=inp(edit.description,'','area'),t=inp(edit.body,'','area');n.disabled=!!edit.id;d.rows=3;t.rows=16;
@@ -131,6 +131,18 @@ function found(b,list){list.forEach(i=>{const r=el('div','find '+i.level),t=el('
 let looking=false,looked=false,searched=false;
 async function look_(){if(looking)return;looking=true;looked=true;if(page==='setup')body();try{await api('/api/setup/look',{})}catch(e){say_(e.message)}looking=false;if(page==='setup')await load()}
 async function go_(p,d){say_('');try{await api(p,d||{});$('#set').close();chat=null;tick()}catch(e){say_(e.message)}}
+let magiOk=false,magiBest=false;
+function magiPart(b,m){b.append(el('h3','','MAGI-2 '+T('(по избор)')));
+  b.append(el('p','dim',T('Втори модел за клипове: до 30 секунди наведнъж, до 8 сцени, с говор и звук. Нужни са карта NVIDIA RTX с 16 GB, 32 GB памет и бърз NVMe диск.')));
+  const by=el('p','dim',T('Моделът е на Sand.ai. Файловете за домашен компютър и нодовете са направени от mamad8.')+' '),lk=(t,u)=>{const a=el('a','',t);a.href=u;a.target='_blank';a.rel='noopener noreferrer';by.append(a,' ')};
+  lk('ComfyUI-MAGI2-Mamad','https://github.com/mamad8c/ComfyUI-MAGI2-Mamad');lk(T('Моделът'),'https://huggingface.co/Mamad8/MAGI-2-experts-1-2-4-bit');lk(T('Лицензът'),m.licence);b.append(by);
+  if(m.ready)b.append(el('p','allgood',T('MAGI-2 е готов. Избери го до бутоните за клиповете.')));
+  if(m.ready&&m.best)return;
+  if(!m.comfy){b.append(el('p','dim',T('Първо инсталирай основните части.')));return}
+  b.append(row('Приемам лиценза на MAGI-2','Само за некомерсиално ползване. Клиповете не може да се ползват за обучение на други модели.',sw(magiOk,v=>{magiOk=v})));
+  if(!m.best)b.append(row('И файла за най-високо качество',T('Още {g} GB. Ползва се само в режим Качество, а разликата е малка.',{g:m.more}),sw(magiBest||m.ready,v=>{magiBest=v;body()})));
+  const g=m.gb+((magiBest||m.ready)&&!m.best?m.more:0);b.append(btn(T('Свали MAGI-2 ({g} GB)',{g:g.toFixed(0)}),()=>{if(!magiOk)return say_('Първо приеми лиценза на MAGI-2.');go_('/api/setup/magi',{agree:true,best:magiBest||m.ready})},'main'));
+  b.append(el('p','dim',T('Свободно място: {f} GB. Ако спреш, после продължава от същото място.',{f:m.free})))}
 function setup(b){const s=conf.setup;if(!s){load();return}const j=s.job,need=s.parts.filter(p=>!p.ok),gb=need.reduce((a,p)=>a+p.gb,0),stop=s.check.some(i=>i.level==='stop'),broken=s.test.some(i=>i.level==='stop');
   if(j.on){b.append(el('p','',T('Инсталирането върви. Затвори настройките, за да го видиш.')));return}
   if(j.error){const e=el('p','err',T(j.error));b.append(e);if(j.link){const a=el('a','',T('Отвори страницата'));a.href=j.link;a.target='_blank';a.rel='noopener noreferrer';e.append(' ',a)}}
@@ -150,5 +162,6 @@ function setup(b){const s=conf.setup;if(!s){load();return}const j=s.job,need=s.p
   b.append(el('h3','',T('Частите')));if(s.test.length&&!need.length)found(b,s.test);
   else s.parts.forEach(p=>{const r=el('div','find '+(p.ok?'ok':'none')),t=el('div');t.append(el('b','',T(p.name)),el('small','',p.ok?T('Готово'):p.gb.toFixed(1)+' GB'));r.append(el('i','',p.ok?'✓':'↓'),t);b.append(r)});
   if(need.length)b.append(el('p','dim',T('Частите се свалят от официалните страници на авторите си и важат техните лицензи. Ако спреш, после продължава от същото място.')));
+  if(s.magi)magiPart(b,s.magi);
   const i=inp(conf.settings.comfy_dir,'Например: D:\\ComfyUI_windows_portable');field(b,'Имам вече ComfyUI portable',i,'Папката, в която са python_embeded и ComfyUI. Така не се сваля втори път.');b.append(btn('Запази',()=>send('/api/settings',{comfy_dir:i.value})))}
 setInterval(()=>{if($('#set').open&&page==='setup'&&conf&&conf.setup&&(conf.setup.job.on||conf.setup.search.on))load()},1500);

@@ -16,6 +16,8 @@ START
 
 "Talk" next to the message box lets you speak with the agent. Settings, Voice adds the recognition of speech (0.7 GB) and, if you want it, Noira's voice (3.3 GB, non-commercial use only). Settings, Tools adds the control of the computer with Wingmode. Press Esc twice to stop it.
 
+"MAGI-2" next to the clip buttons makes whole little stories of 5 to 30 seconds. It is optional: Settings, Installation, 219 GB, on a fast NVMe SSD. The model is by Sand.ai, the files for home computers and the ComfyUI nodes are by mamad8 (https://github.com/mamad8c/ComfyUI-MAGI2-Mamad). Non-commercial use only.
+
 You never have to open ComfyUI. If you already have the MiniMax H3 models, the program finds them on your disks and asks if it may use them, so they are not downloaded again.
 
 NEEDS

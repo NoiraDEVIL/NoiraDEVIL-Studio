@@ -242,13 +242,13 @@ body.home:not([data-look=game]):not([data-look=classic]):not([data-look=script])
 #trig{display:flex;align-items:center;gap:12px;margin-top:10px;flex-wrap:wrap;font:14px var(--sign);-webkit-text-stroke:0}#trig[hidden]{display:none}
 #trigger{flex:1 1 220px;min-width:160px;background:#0002;border:0;border-bottom:2px solid currentColor;color:inherit;font:600 15px var(--sign);padding:6px 8px}#trigger::placeholder{color:inherit;opacity:.65}
 #trig label{display:flex;align-items:center;gap:6px}#power{width:62px;background:transparent;border:0;border-bottom:2px solid currentColor;color:inherit;font:14px var(--sign);padding:4px 2px}#lorasay{flex-basis:100%;font-size:13px;opacity:.9}#lorasay:empty{display:none}
-#bar #lora{flex:none;width:auto;max-width:132px}#mode #mp{background:transparent;border:0;border-bottom:2px solid currentColor;color:inherit;font:14px var(--sign);padding:3px 0;width:68px;opacity:.85}#mode{gap:10px}#bar #lora{max-width:104px}#mp :is(option,optgroup){color:#111;background:#fff}#trig select{flex:none;width:auto;max-width:150px}#trigger{flex-basis:100%}#trig{gap:8px 14px;margin-top:8px}
+#bar #lora{flex:none;width:auto;max-width:132px}#mode :is(#mp,#eng){background:transparent;border:0;border-bottom:2px solid currentColor;color:inherit;font:14px var(--sign);padding:3px 0;width:68px;opacity:.85}#mode #eng{width:88px;opacity:1}#mode :is(#mp,#onetake,#looped):disabled{opacity:.3}#mode{gap:10px}#bar #lora{max-width:104px}#mode :is(#mp,#eng) :is(option,optgroup){color:#111;background:#fff}#trig select{flex:none;width:auto;max-width:150px}#trigger{flex-basis:100%}#trig{gap:8px 14px;margin-top:8px}
 [data-look=sword].home #bar{gap:8px 14px}[data-look=sword].home.withlora #text{padding-bottom:0}[data-look=sword].home.withlora #bar{margin-top:4px;padding-top:7px}
 :is([data-look=game],[data-look=anime],[data-look=tape]).home :is(#lora,#trig,#trig select,#trigger,#power){color:#2a0a10;opacity:1}:is([data-look=game],[data-look=anime],[data-look=tape]).home #trigger{background:#0000000f}
 [data-look=casino].home.busy.withlora #busy{bottom:206px}
 [data-look=cinema].home.withlora :is(#strip,#log,#name,#busy,#now){translate:0 -66px}
 [data-look=anime].home.withlora .hello{translate:0 -26px}
-:is([data-look=game],[data-look=anime],[data-look=tape]).home #bar #lora{color:#2a0a10}:is([data-look=game],[data-look=anime],[data-look=tape]).home #mode #mp{color:#2a0a10}
+:is([data-look=game],[data-look=anime],[data-look=tape]).home #bar #lora{color:#2a0a10}:is([data-look=game],[data-look=anime],[data-look=tape]).home #mode :is(#mp,#eng){color:#2a0a10}
 /* low screens: the percent gets smaller and Stop stands next to it, so that nothing is cut off */
 @media (max-height:820px){.setup.home #log .inst{position:relative}.inst .pct{font-size:min(10vw,16vh)}.inst .what{margin:8px 0 0;font-size:clamp(15px,1.5vw,22px)}.inst .more{margin:0}.inst .stop_{position:absolute;left:min(25vw,42vh);top:3vh}}
 .rule>div{flex:1;min-width:0}.rule b{overflow-wrap:anywhere}.rule.off>div{opacity:.45}.rule small{display:block}.rule textarea{width:100%;margin:8px 0}

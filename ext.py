@@ -19,7 +19,7 @@ def windows_language():
 
 
 SIZES = (0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0, 1.25, 1.5, 1.75, 2.0)  # megapixels of a clip
-DEFAULT = {"lang": windows_language(), "about": "", "comfy_dir": "", "quality": "fast", "mp": 1.0, "lora": "", "model": "", "video_model": "", "picture_model": "",
+DEFAULT = {"lang": windows_language(), "about": "", "comfy_dir": "", "quality": "fast", "engine": "h3", "mp": 1.0, "lora": "", "model": "", "video_model": "", "picture_model": "",
            "gpu_layers": -1, "context": 16384, "thinking": 1024, "temperature": 0.7, "skills_off": [], "servers": {}, "updates": True, "internet": False, "one_take": False, "loop": False, "wing_stay": False, "wing_look": False, "voice_lang": "", "voice_reply": "talk", "voice_icon": False, "voice_live": True, "voice_fast": False, "review": True, "voice_who": "noira", "found": {}}
 
 
@@ -60,6 +60,11 @@ def change(a):
         new["lang"] = a["lang"]
     if a.get("quality") in ("ultra", "fast", "best"):
         new["quality"] = a["quality"]
+    if a.get("engine") in ("h3", "magi"):
+        import magi
+        if a["engine"] == "magi" and not magi.ready():
+            raise ValueError("MAGI-2 още не е инсталиран. Отвори Настройки, Инсталиране.")
+        new["engine"] = a["engine"]
     if a.get("mp") in SIZES:
         new["mp"] = float(a["mp"])
     for k in ("updates", "internet", "one_take", "loop", "wing_stay", "review"):

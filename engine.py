@@ -177,7 +177,7 @@ def start_comfy():
         if own_models:
             cmd += ["--extra-model-paths-config", own_models]
         give_nodes(d)
-        ours = [n for n in ("NoiraDEVILNodes", "H3-Optimizations", "Noira_H3_LongTake", "MiniMaxH3_Loop", GUARD[0]) if os.path.isdir(os.path.join(d, "ComfyUI", "custom_nodes", n))]
+        ours = [n for n in ("NoiraDEVILNodes", "H3-Optimizations", "Noira_H3_LongTake", "MiniMaxH3_Loop", GUARD[0], "ComfyUI-MAGI2-Mamad") if os.path.isdir(os.path.join(d, "ComfyUI", "custom_nodes", n))]
         if ours:
             cmd += ["--whitelist-custom-nodes", *ours, "--reserve-vram", "0", "--fast-disk", "--async-offload", "2", "--disable-comfy-compiler", "--disable-cuda-graphs"]
         log = open(os.path.join(HERE, "comfy.log"), "w", encoding="utf-8")
