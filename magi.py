@@ -5,6 +5,7 @@ https://huggingface.co/Mamad8/MAGI-2-experts-1-2-4-bit and https://github.com/ma
 Nothing of them is part of this program. They are downloaded from the pages of their authors, only when the user asks for it
 and has seen the licence: MAGI Model Community License, non-commercial use only.
 """
+import glob
 import hashlib
 import json
 import math
@@ -237,6 +238,8 @@ def minutes(j):
     a = j.get("args") or {}
     if a.get("model") != "magi2":
         return 0
+    if a.get("tidy"):
+        return 1 + 3 * len(pieces(a["shots"], a["seconds"], a["seconds"]))
     whole = size_for(a["seconds"], quality=a.get("quality"))[2]
     if a.get("quality") != "best" or not refiner():
         return 12 if large(a) else whole
@@ -408,6 +411,8 @@ def disk():
 def graph(a, prefix, info):
     if a.get("refine"):
         return refine_graph(a, prefix, info)
+    if a.get("tidy"):
+        return sound_graph(a, prefix)
     refs = []
     text = prompt(a, refs)
     big = large(a)
@@ -479,6 +484,122 @@ def refine_graph(a, prefix, info):
          "vid": {"class_type": "CreateVideo", "inputs": {"images": ["out", 0], "fps": ["out", 2], "audio": ["out", 1]}},
          "save": {"class_type": "SaveVideo", "inputs": {"video": ["vid", 0], "filename_prefix": prefix, "format": "mp4", "format.codec": "h264", "format.codec.encoding": "re-encode", "format.codec.encoding.crf": 12.0}}}
     return g
+
+
+# ---------- clean sound ----------
+# The sound of MAGI-2 can bubble, above all with water. MiniMax H3 hears it, sees the finished clip very small, and draws only the sound again, by 45 percent. The picture is not touched.
+SOUND_STEPS, SOUND_NEW, PIECE, SEEN = 12, 0.45, 14.1, (288, 160)
+
+
+def sound_files():
+    m = bridge.files()
+    return m if all(m.get(k) for k in ("video", "text", "vvae", "avae")) else None
+
+
+def cleans(a):
+    return a.get("quality") != "ultra" and ext.settings().get("magi_sound", True) and bool(sound_files())
+
+
+def pieces(shots, seconds, length):
+    """H3 hears at most 15 seconds at once. Where it can, a piece ends at a cut. (start, end) of each."""
+    n, cuts = max(1, math.ceil(length / PIECE - 1e-6)), [b for b, _ in times(shots, seconds)[1:]]
+    ends = [0.0]
+    for k in range(1, n):
+        low, high = length - (n - k) * PIECE, ends[-1] + PIECE
+        ok = [c for c in cuts if max(low, ends[-1] + 3) <= c <= high]
+        want = length * k / n
+        ends.append(min(ok, key=lambda c: abs(c - want)) if ok else max(low, min(high, want)))
+    return list(zip(ends, [*ends[1:], length]))
+
+
+def sound_prompt(a, start, end):
+    """The order for H3: what is seen in this piece, who says what, and which clean sounds belong there."""
+    people, n, seen, heard, ids = cast.people(), 0, [], [], {}
+    for s, (b, e) in zip(a["shots"], times(a["shots"], a["seconds"])):
+        if e <= start + 0.3 or b >= end - 0.3:
+            continue
+        n += 1
+        at = max(0.0, b - start)
+        text = f"[Shot {n}] " + ("2D-animated, hand-drawn Japanese anime, " if a["style"] == "anime" and n == 1 else "Live-action, cinematic, " if n == 1 else f"At {int(at // 60):02d}:{at % 60:06.3f}, the camera cuts to ") + "a " + {"close-up": "close shot", "medium": "medium shot", "wide": "wide shot"}[s["camera"]] + ": " + dot(s["action"])
+        if s["line"] and b >= start - 0.6:
+            who = s["speaker"]
+            voice = (people[who].get("voice") if who in a["characters"] else next((o.get("voice") for o in a["others"] if o["name"] == who), "")) or "a natural voice"
+            ids.setdefault(who, f"S{len(ids) + 1}")
+            text += f" {called(a, who)} with {voice.rstrip('.')} ({ids[who]}) says" + (f", {s['emotion'].rstrip('.')}" if s["emotion"] else "") + f": <d>[English] {s['line']}</d>"
+        seen.append(text)
+        if s["sound"]:
+            heard.append(dot(s["sound"]))
+    if not ids:
+        seen.append("Nobody speaks.")
+    return ("integrated_multimodal_description: " + " ".join(seen) + "\n\noverall_soundscape: Clean, natural recorded sound. " + dot(a["sound"] or "Quiet natural sound of the place") + (" " + " ".join(heard) if heard else "")
+            + "\n\nnon_diegetic_music: " + (dot(a["music"]) if a["music"] else "N/A"))
+
+
+def length_of(f):
+    r = subprocess.run([engine.ffmpeg(), "-hide_banner", "-i", f], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=bridge.NOWIN).stderr
+    m = re.search(r"Duration: (\d+):(\d+):([\d.]+)", r)
+    if not m or "Audio:" not in r:
+        raise ValueError("The clip has no sound.")
+    return int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3])
+
+
+def sound_plan(raw):
+    return os.path.splitext(raw)[0] + ".json"
+
+
+def sound_graph(a, prefix):
+    raw, m, tall = a["tidy"], sound_files(), a.get("tall")
+    w, h = SEEN[::-1] if tall else SEEN
+    length, plan, stem = length_of(raw), [], os.path.splitext(os.path.basename(raw))[0]
+    node = lambda kind, **i: {"class_type": kind, "inputs": i}
+    g = {"vvae": node("VAELoader", vae_name=m["vvae"]), "avae": node("VAELoader", vae_name=m["avae"]), "clip": node("CLIPLoader", clip_name=m["text"], type="minimax", device="default"),
+         "unet": node("UNETLoader", unet_name=m["video"], weight_dtype="default"), "still": node("SolidMask", value=0.0, width=w, height=h),
+         "film": node("LoadVideo", file="studio/" + os.path.basename(raw)),
+         "save": {"class_type": "SaveVideo", "inputs": {"video": ["film", 0], "filename_prefix": prefix, "format": "mp4", "format.codec": "h264", "format.codec.encoding": "re-encode", "format.codec.encoding.crf": 30.0}}}
+    for k, (b, e) in enumerate(pieces(a["shots"], a["seconds"], length)):
+        begin = max(0.0, b - 0.45)
+        frames = min(362, 5 + 17 * max(7, math.ceil(((min(length, e + 0.45) - begin) * 24 - 5) / 17)))
+        part = f"{stem}_{k}.mov"
+        subprocess.run([engine.ffmpeg(), "-v", "error", "-y", "-ss", f"{begin:.3f}", "-i", raw, "-vf", f"tpad=stop_mode=clone:stop_duration=20,scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h},fps=24", "-af", "apad=pad_dur=20",
+                        "-t", f"{(frames + 1) / 24:.5f}", "-frames:v", str(frames), "-c:v", "libx264", "-crf", "8", "-pix_fmt", "yuv420p", "-c:a", "pcm_s16le", os.path.join(bridge.INPUT, "studio", part)], stdin=subprocess.DEVNULL, creationflags=bridge.NOWIN, check=True)
+        x = lambda n: f"{n}{k}"
+        g.update({x("see"): node("LoadVideo", file="studio/" + part), x("two"): node("GetVideoComponents", video=[x("see"), 0]), x("pic"): node("VAEEncode", pixels=[x("two"), 0], vae=["vvae", 0]),
+                  x("hold"): node("SetLatentNoiseMask", samples=[x("pic"), 0], mask=["still", 0]), x("snd"): node("VAEEncodeAudio", audio=[x("two"), 1], vae=["avae", 0]),
+                  x("both"): node("LTXVConcatAVLatent", video_latent=[x("hold"), 0], audio_latent=[x("snd"), 0]),
+                  x("say"): node("MiniMaxH3ImageToVideo", clip=["clip", 0], vae=["vvae", 0], prompt=sound_prompt(a, b, e), width=w, height=h, length=frames), x("none"): node("ConditioningZeroOut", conditioning=[x("say"), 0]),
+                  x("run"): node("KSampler", model=["unet", 0], seed=324, steps=SOUND_STEPS, cfg=1.0, sampler_name="euler", scheduler="simple", positive=[x("say"), 0], negative=[x("none"), 0], latent_image=[x("both"), 0], denoise=SOUND_NEW),
+                  x("part"): node("LTXVSeparateAVLatent", av_latent=[x("run"), 0]), x("dec"): node("VAEDecodeAudio", samples=[x("part"), 1], vae=["avae", 0]), x("out"): node("SaveAudio", audio=[x("dec"), 0], filename_prefix=f"{prefix}_sound{k}")})
+        plan.append({"from": begin, "start": b, "end": e, "file": ""})
+    with open(sound_plan(raw), "w", encoding="utf-8") as f:
+        json.dump(plan, f)
+    return g
+
+
+def put_sound(raw, folder, target):
+    """Joins what H3 has made and puts it under the clip. Returns False if the first sound has to stay."""
+    try:
+        with open(sound_plan(raw), encoding="utf-8") as f:
+            plan = json.load(f)
+        for k, p in enumerate(plan):
+            p["file"] = max(glob.glob(os.path.join(glob.escape(folder), f"clip_sound{k}_*.flac")), key=os.path.getmtime)
+        with open(sound_plan(raw), "w", encoding="utf-8") as f:
+            json.dump(plan, f)
+        r = subprocess.run([os.path.join(engine.comfy_dir(), "python_embeded", "python.exe"), "-s", os.path.join(bridge.HERE, "lib", "magi_sound.py"), engine.ffmpeg(), raw, sound_plan(raw), target],
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300, creationflags=bridge.NOWIN)
+        bridge.log("magi sound:", (r.stdout + r.stderr)[-400:])
+        return r.returncode == 0 and os.path.getsize(target) > 50_000
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        bridge.log("magi sound:", e)
+        return False
+
+
+def clear_sound(raw, folder):
+    stem = os.path.splitext(os.path.basename(raw))[0]
+    for f in [*glob.glob(os.path.join(glob.escape(folder), "clip_sound*.flac")), *glob.glob(os.path.join(bridge.INPUT, "studio", glob.escape(stem) + "_?.mov")), sound_plan(raw)]:
+        try:
+            os.remove(f)
+        except OSError:
+            pass
 
 
 # ---------- the order ----------
@@ -631,7 +752,7 @@ def install():
     def update(jid, **kw):
         if kw.get("state") in ("done", "failed", "cancelled"):
             j = next((j for j in bridge.load() if j["id"] == jid), None)
-            if j and (j.get("args") or {}).get("model") == "magi2" and (j["state"] == "sent" or j["args"].get("refine")):
+            if j and (j.get("args") or {}).get("model") == "magi2" and (j["state"] == "sent" or j["args"].get("refine") or j["args"].get("tidy")):
                 kw = after(j, kw)
         return update0(jid, **kw)
 
@@ -655,33 +776,48 @@ def install():
 
 
 def after(j, kw):
-    """A clip of MAGI-2 has ended. For the best quality it goes back into the queue once, for the Refiner. If that fails or is stopped, the clip stays as it was before."""
+    """A clip of MAGI-2 has ended. It goes back into the queue for the Refiner (best quality) and then for its sound. If one of them fails or is stopped, the clip stays as it was before."""
     engine.stop_comfy()  # gives back all the memory that is locked for the card
     a, folder = dict(j["args"]), os.path.join(bridge.VIDDIR, "job%03d" % j["job"])
-    raw = a.pop("refine", "")
-    if kw["state"] == "done" and not raw and a.get("quality") == "best" and refiner() and len(kw.get("files") or []) == 1:
-        raw = raw_clip(j["job"])
-        try:
-            os.makedirs(os.path.dirname(raw), exist_ok=True)
-            shutil.move(os.path.join(folder, kw["files"][0]), raw)
-            return {"state": "waiting", "tries": 1, "error": "", "args": {**a, "refine": raw, "name": kw["files"][0]}}
-        except OSError as e:
-            bridge.log("magi refiner:", e)
-            raw = ""
-    if raw:
+    stage = "refine" if a.get("refine") else "tidy" if a.get("tidy") else ""
+    raw = a.pop(stage, "") if stage else ""
+    if stage:
         name = a.pop("name", "clip_00001_.mp4")
         kw = {**kw, "args": a}
-        if kw["state"] == "done" and kw.get("files"):
+        good, clip = kw["state"] == "done" and bool(kw.get("files")), os.path.join(folder, name)
+        if good and stage == "tidy":
+            made = raw + ".sound.mp4"
+            good = put_sound(raw, folder, made)
+            for f in kw["files"]:  # the copy that only carried the order through ComfyUI
+                os.path.isfile(os.path.join(folder, f)) and os.remove(os.path.join(folder, f))
+            if good:
+                shutil.move(made, clip)
+                kw["files"] = [name]
+            else:
+                os.path.isfile(made) and os.remove(made)
+        stopped = kw["state"] == "cancelled"
+        if good:
             os.path.isfile(raw) and os.remove(raw)
         elif os.path.isfile(raw):
-            bridge.log("magi refiner:", kw["state"], kw.get("error"))
-            stopped = kw["state"] == "cancelled"
+            bridge.log("magi", stage, kw["state"], kw.get("error"))
             os.makedirs(folder, exist_ok=True)
-            shutil.move(raw, os.path.join(folder, name))
+            shutil.move(raw, clip)
             kw = {"state": "done", "files": [name], "error": "", "args": a}
-            if stopped:  # the button must answer at once
-                threading.Thread(target=smooth, args=(os.path.join(folder, name),), daemon=True).start()
-                return kw
+        if stage == "tidy":
+            clear_sound(raw, folder)
+        if stopped and kw["state"] == "done":  # the button must answer at once
+            threading.Thread(target=smooth, args=(clip,), daemon=True).start()
+            return kw
+    if kw["state"] == "done" and len(kw.get("files") or []) == 1:
+        more = "refine" if not stage and a.get("quality") == "best" and refiner() else "tidy" if stage != "tidy" and cleans(a) else ""
+        if more:
+            raw = raw_clip(j["job"])
+            try:
+                os.makedirs(os.path.dirname(raw), exist_ok=True)
+                shutil.move(os.path.join(folder, kw["files"][0]), raw)
+                return {"state": "waiting", "tries": 1, "error": "", "args": {**a, more: raw, "name": kw["files"][0]}}
+            except OSError as e:
+                bridge.log("magi", more, e)
     if kw["state"] == "done":
         for f in kw.get("files") or []:
             smooth(os.path.join(folder, f))

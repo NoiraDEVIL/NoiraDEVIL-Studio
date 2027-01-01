@@ -385,7 +385,7 @@ def public_jobs():
     out = []
     for j in bridge.load():
         files = j.get("files", []) if j.get("kind") == "film" else [("job%03d/" % j["job"] if j.get("kind") == "video" else "") + f for f in j.get("files", [])]
-        out.append({"id": j["id"], "job": j["job"], "kind": j.get("kind", "image"), "state": j["state"], "time": j["time"], "files": files, "error": j.get("error", ""), "best": j.get("args", {}).get("quality") == "best", "ultra": j.get("args", {}).get("quality") == "ultra", "mp": pixels.of(j), "magi": (j.get("args") or {}).get("model") == "magi2", "clean": bool((j.get("args") or {}).get("refine")), "min": magi.minutes(j), "sec": (j.get("args") or {}).get("seconds", 0), "film": j.get("film", ""), "scene": j.get("scene", 0)})
+        out.append({"id": j["id"], "job": j["job"], "kind": j.get("kind", "image"), "state": j["state"], "time": j["time"], "files": files, "error": j.get("error", ""), "best": j.get("args", {}).get("quality") == "best", "ultra": j.get("args", {}).get("quality") == "ultra", "mp": pixels.of(j), "magi": (j.get("args") or {}).get("model") == "magi2", "clean": bool((j.get("args") or {}).get("refine")), "tidy": bool((j.get("args") or {}).get("tidy")), "min": magi.minutes(j), "sec": (j.get("args") or {}).get("seconds", 0), "film": j.get("film", ""), "scene": j.get("scene", 0)})
     return out
 
 
