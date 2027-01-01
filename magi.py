@@ -46,7 +46,9 @@ FILES = [
     (HF + "Comfy-Org/Frame-Interpolation/resolve/aa7009be4d1471ea0bac91d6fe4d7e4b637cbbfc/frame_interpolation/" + SMOOTH, "frame_interpolation", 0.02, 22674688),
 ]
 # Only for "best"; everything works without it. Sand.ai's Refiner, packed for home computers by Alissonerdx
-MORE = (HF + "Alissonerdx/MAGI-2-ComfyUI/resolve/4b2635dd015e0e0d448cc88b98e4cde8fdf4ee07/magi2_refiner/magi2_refiner_int8_convrot.safetensors", "diffusion_models/magi2_refiner", 7.01, 7010257912)
+REFINE = HF + "Alissonerdx/MAGI-2-ComfyUI/resolve/4b2635dd015e0e0d448cc88b98e4cde8fdf4ee07/"
+MORE = [(REFINE + "magi2_refiner/magi2_refiner_int8_convrot.safetensors", "diffusion_models/magi2_refiner", 7.01, 7010257912),
+        (REFINE + "loras/refiner_w1t7_1step_r128/adapters.pt", "loras/refiner_w1t7_1step_r128", 1.18, 1175556185)]  # by gc558: one step is enough; the node refuses to work without it
 SAVED_AS = {"ear_vae_44k.pyt": "ear_vae.pyt"}  # the name the nodes look for
 
 # seconds up to, width, height, minutes measured on an RTX 4070 Ti SUPER with 16 GB and 32 GB of memory
@@ -111,11 +113,11 @@ def here(url, folder, size):
 
 def refiner():
     """Sand.ai's Refiner is here: the model and the node for it."""
-    return current() and here(MORE[0], MORE[1], MORE[3])
+    return current() and all(here(f[0], f[1], f[3]) for f in MORE)
 
 
 def missing(best=False):
-    return [f for f in FILES + ([MORE] if best else []) if not here(f[0], f[1], f[3])]
+    return [f for f in FILES + (MORE if best else []) if not here(f[0], f[1], f[3])]
 
 
 def ready():
@@ -130,9 +132,9 @@ def view():
     try:
         need = missing()
         return {"ready": ready(), "gb": round(sum(f[2] for f in need) + (0 if current() else 0.06), 1), "all": round(sum(f[2] for f in FILES)),
-                "best": refiner(), "old": pack_here() and not current(), "more": round(MORE[2]), "free": round(shutil.disk_usage(engine.models_dir() if os.path.isdir(engine.models_dir()) else bridge.HERE).free / GB), "comfy": bool(engine.comfy_dir()), "licence": LICENCE}
+                "best": refiner(), "old": pack_here() and not current(), "more": round(sum(f[2] for f in MORE if not here(f[0], f[1], f[3]))), "free": round(shutil.disk_usage(engine.models_dir() if os.path.isdir(engine.models_dir()) else bridge.HERE).free / GB), "comfy": bool(engine.comfy_dir()), "licence": LICENCE}
     except (OSError, TypeError):
-        return {"ready": False, "gb": round(sum(f[2] for f in FILES), 1), "all": round(sum(f[2] for f in FILES)), "best": False, "old": False, "more": round(MORE[2]), "free": 0, "comfy": False, "licence": LICENCE}
+        return {"ready": False, "gb": round(sum(f[2] for f in FILES), 1), "all": round(sum(f[2] for f in FILES)), "best": False, "old": False, "more": round(sum(f[2] for f in MORE)), "free": 0, "comfy": False, "licence": LICENCE}
 
 
 # ---------- installing ----------
