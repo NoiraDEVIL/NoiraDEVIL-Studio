@@ -385,7 +385,7 @@ def public_jobs():
     out = []
     for j in bridge.load():
         files = j.get("files", []) if j.get("kind") == "film" else [("job%03d/" % j["job"] if j.get("kind") == "video" else "") + f for f in j.get("files", [])]
-        out.append({"id": j["id"], "job": j["job"], "kind": j.get("kind", "image"), "state": j["state"], "time": j["time"], "files": files, "error": j.get("error", ""), "best": j.get("args", {}).get("quality") == "best", "ultra": j.get("args", {}).get("quality") == "ultra", "mp": pixels.of(j), "magi": (j.get("args") or {}).get("model") == "magi2", "sec": (j.get("args") or {}).get("seconds", 0), "film": j.get("film", ""), "scene": j.get("scene", 0)})
+        out.append({"id": j["id"], "job": j["job"], "kind": j.get("kind", "image"), "state": j["state"], "time": j["time"], "files": files, "error": j.get("error", ""), "best": j.get("args", {}).get("quality") == "best", "ultra": j.get("args", {}).get("quality") == "ultra", "mp": pixels.of(j), "magi": (j.get("args") or {}).get("model") == "magi2", "clean": bool((j.get("args") or {}).get("refine")), "min": magi.minutes(j), "sec": (j.get("args") or {}).get("seconds", 0), "film": j.get("film", ""), "scene": j.get("scene", 0)})
     return out
 
 
@@ -543,7 +543,7 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/gallery":
                 return self.send(gallery())
             if u.path == "/api/settings":
-                return self.send({"settings": {k: v for k, v in ext.settings().items() if k != "servers"}, "sizes": ext.SIZES, "magi": magi.ready(), "models": ext.models(), "clips": engine.choices("video"), "pictures": engine.choices("image"), "skills": ext.skills(), "local": list(ext.local_skills()),
+                return self.send({"settings": {k: v for k, v in ext.settings().items() if k != "servers"}, "sizes": ext.SIZES, "magi": magi.ready(), "refiner": magi.refiner(), "models": ext.models(), "clips": engine.choices("video"), "pictures": engine.choices("image"), "skills": ext.skills(), "local": list(ext.local_skills()),
                                   "servers": ext.servers(), "discord": discord.view(), "atomic": ext.atomic_servers(), "wing": ext.wing(), "sight": brain.sees(), "voice": talk.view(), "load": {k: ext.LOAD[k] for k in ("name", "done", "total", "error", "on")}})
             if u.path == "/api/voice":
                 if q.get("warm"):

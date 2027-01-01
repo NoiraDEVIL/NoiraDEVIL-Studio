@@ -138,10 +138,11 @@ function magiPart(b,m){b.append(el('h3','','MAGI-2 '+T('(по избор)')));
   lk('ComfyUI-MAGI2-Mamad','https://github.com/mamad8c/ComfyUI-MAGI2-Mamad');lk(T('Моделът'),'https://huggingface.co/Mamad8/MAGI-2-experts-1-2-4-bit');lk(T('Лицензът'),m.licence);b.append(by);
   if(m.ready)b.append(el('p','allgood',T('MAGI-2 е готов. Избери го до бутоните за клиповете.')));
   if(m.ready&&m.best)return;
+  if(m.old)b.append(el('p','',T('Има по-нови нодове за MAGI-2. Свали ги, за да работи отново: малки са и моделът остава.')));
   if(!m.comfy){b.append(el('p','dim',T('Първо инсталирай основните части.')));return}
   b.append(row('Приемам лиценза на MAGI-2','Само за некомерсиално ползване. Клиповете не може да се ползват за обучение на други модели.',sw(magiOk,v=>{magiOk=v})));
-  if(!m.best)b.append(row('И файла за най-високо качество',T('Още {g} GB. Ползва се само в режим Качество, а разликата е малка.',{g:m.more}),sw(magiBest||m.ready,v=>{magiBest=v;body()})));
-  const g=m.gb+((magiBest||m.ready)&&!m.best?m.more:0);b.append(btn(T('Свали MAGI-2 ({g} GB)',{g:g.toFixed(0)}),()=>{if(!magiOk)return say_('Първо приеми лиценза на MAGI-2.');go_('/api/setup/magi',{agree:true,best:magiBest||m.ready})},'main'));
+  if(!m.best)b.append(row('И Refiner за най-добро качество',T('Още {g} GB. В режим Качество изчиства лицата и уголемява клипа до 1080p, но е бавно.',{g:m.more}),sw(magiBest||m.ready,v=>{magiBest=v;body()})));
+  const g=m.gb+((magiBest||m.ready)&&!m.best?m.more:0);b.append(btn(T('Свали MAGI-2 ({g} GB)',{g:g<1?g.toFixed(1):g.toFixed(0)}),()=>{if(!magiOk)return say_('Първо приеми лиценза на MAGI-2.');go_('/api/setup/magi',{agree:true,best:magiBest||m.ready})},'main'));
   b.append(el('p','dim',T('Свободно място: {f} GB. Ако спреш, после продължава от същото място.',{f:m.free})))}
 function setup(b){const s=conf.setup;if(!s){load();return}const j=s.job,need=s.parts.filter(p=>!p.ok),gb=need.reduce((a,p)=>a+p.gb,0),stop=s.check.some(i=>i.level==='stop'),broken=s.test.some(i=>i.level==='stop');
   if(j.on){b.append(el('p','',T('Инсталирането върви. Затвори настройките, за да го видиш.')));return}

@@ -1,5 +1,5 @@
 # magi_finish.py <ComfyUI folder> <ffmpeg> <RIFE model> <in.mp4> <out.mp4>
-# A MAGI-2 clip has 12.5 frames per second. This makes 24 of them, keeps every cut clean and copies the sound.
+# A MAGI-2 clip has 12.5 frames per second, or 25 after the Refiner. This makes 24 of them, keeps every cut clean and copies the sound.
 # The frames between come from RIFE with ComfyUI's own code. Where NVIDIA's VSR (nvvfx) is installed, small clips also become larger.
 import os
 import re
@@ -17,6 +17,12 @@ FPS = 24
 info = subprocess.run([FF, "-hide_banner", "-i", SRC, "-vf", "select='gt(scene,0.1)',showinfo", "-an", "-f", "null", "-"], stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", creationflags=NOWIN).stderr
 w, h = map(int, re.search(r"Video:.*?\b(\d{3,5})x(\d{3,5})", info).groups())
 rate = float(re.search(r"([\d.]+) fps", info)[1])
+fine = 24.5 < rate < 25.5  # from the Refiner: 25 real frames, every 25th is a repeat, and one mixed frame lies on a cut
+mixed = set()
+if fine:
+    seen = subprocess.run([FF, "-hide_banner", "-i", SRC, "-vf", "select='gt(scene,0.05)',showinfo", "-an", "-f", "null", "-"], stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", creationflags=NOWIN).stderr
+    jumps = sorted({round(float(t) * rate) for t in re.findall(r"pts_time:([\d.]+)", seen)})
+    mixed = {k for k in jumps if k + 1 in jumps and k - 1 not in jumps and k + 2 not in jumps}
 cuts, last = set(), -9.0
 for t in map(float, re.findall(r"pts_time:([\d.]+)", info)):  # a flash or a splash gives several in a row, only the first is a cut
     if t - last > 0.3:
@@ -70,6 +76,12 @@ def between(a, b, r):
 
 
 a, b, i, n = frame(), frame(), 0, 0
+while fine and a is not None:
+    x = b if i in mixed and b is not None else a
+    if i % 25 != 24:
+        write(x)
+        n += 1
+    a, b, i = b, frame(), i + 1
 while a is not None:
     x = n / FPS * rate
     while b is not None and x >= i + 1:

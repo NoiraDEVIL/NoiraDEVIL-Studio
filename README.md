@@ -60,12 +60,14 @@ Choose **MAGI-2** beside the clip buttons and one sentence becomes a whole littl
 
 It runs on a normal PC thanks to **[mamad8](https://github.com/mamad8c)**, the maker of the [model files for home computers](https://huggingface.co/Mamad8/MAGI-2-experts-1-2-4-bit) and the [ComfyUI nodes](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad). Measured on an RTX 4070 Ti SUPER with 16 GB and 32 GB of RAM:
 
-| Clip | Size from the model | Time |
+| Clip | Normal | Quality, with the Refiner to 1920x1088 |
 |---|---|---|
-| 5 seconds | 1280x720 | about 7 minutes |
-| 10 seconds | 896x512 | about 7 minutes |
-| 20 seconds | 640x352 | about 9 minutes |
-| 30 seconds | 640x352 | about 11 minutes |
+| 5 seconds | 1280x720, about 7 minutes | about 10 minutes |
+| 10 seconds | 896x512, about 8 minutes | about 19 minutes |
+| 20 seconds | 896x512, about 15 minutes | about 36 minutes |
+| 30 seconds | 896x512, about 21 minutes | about 52 minutes |
+
+There is also a quick mode in a small size for tries, about 10 minutes for 30 seconds. All clips are made with uni_pc in 8 steps, without a turbo LoRA. The **Refiner** by Sand.ai cleans the faces and enlarges the finished clip. It is a separate part of 7 GB. If you stop it, the clip stays as it was before.
 
 The clips are then made smooth, with 24 frames per second. MAGI-2 is optional, a download of 219 GB under **Settings, Installation**, and it is for **non-commercial use only**.
 
@@ -168,8 +170,9 @@ For a film, the plan is saved first: story, characters, places and what is true 
 | [pi-H3](https://huggingface.co/Lakonik/pi-H3) turbo LoRA | Clips in 4 steps instead of 50 (Fast) | 0.6 GB |
 | [pi-H3 1.5](https://huggingface.co/Lakonik/pi-H3) 2-step LoRA | Clips in 2 steps (Ultra fast), optional | 0.6 GB |
 | [MAGI-2](https://huggingface.co/sand-ai/MAGI-2) by Sand.ai, [files for home computers](https://huggingface.co/Mamad8/MAGI-2-experts-1-2-4-bit) by mamad8 | Clips of up to 30 seconds, optional, non-commercial use only | 199 GB |
-| [ComfyUI-MAGI2-Mamad](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad) by mamad8 | Runs MAGI-2 on one home PC, optional | 0.001 GB |
-| Text encoder and turbo LoRA for MAGI-2 by [Alissonerdx](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI), Wan 2.2 VAE, EAR_VAE, RIFE 4.26 | Parts that MAGI-2 needs, optional | 20 GB |
+| [ComfyUI-MAGI2-Mamad](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad) by mamad8 | Runs MAGI-2 on one home PC, optional | 0.06 GB |
+| Text encoder for MAGI-2 by [Alissonerdx](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI), [latent upscaler](https://huggingface.co/Mamad8/Wan2.2-Latent-Upscaler) by mamad8, Wan 2.2 VAE, EAR_VAE, RIFE 4.26 | Parts that MAGI-2 needs, optional | 20 GB |
+| MAGI-2 Refiner by [Sand.ai](https://huggingface.co/sand-ai), packed by [Alissonerdx](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI) | Clean faces and 1080p in the mode Quality, optional, non-commercial use only | 7 GB |
 | [Muse-Glimmer 1.5 30B](https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF) | The chat model that does the thinking | 16 GB |
 | [Qwen3-VL 8B](https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF) | Sees pictures and checks clips | 6 GB |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) | Runs the chat and vision models | 0.8 GB |
@@ -246,7 +249,7 @@ The winged sister in some of the interface art is a character of **@Skyepilled**
 
 Special thanks to **[Roycho](https://github.com/roycho87)**: the protection that keeps long clips steady is the Geiru Context Suite (GPL-3.0), downloaded from its own page. The way two parts are handed over also uses ideas from [H3 Motion Context](https://github.com/NikoDemon80/ComfyUI-H3-Motion-Context) by NikoDemon80.
 
-Special thanks to **[mamad8](https://github.com/mamad8c)**: MAGI-2 in this program is possible because of the model files [MAGI-2-experts-1-2-4-bit](https://huggingface.co/Mamad8/MAGI-2-experts-1-2-4-bit), and the nodes [ComfyUI-MAGI2-Mamad](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad). Both are made by mamad8, are downloaded from their own pages and are not part of this program. After the download the program changes three files of the nodes on your computer, so that they run on Windows with 32 GB of RAM. The changes are ours, not by mamad8, and are listed in the folder of the nodes. Thanks also to **Alissonerdx** for the text encoder and the turbo LoRA.
+Special thanks to **[mamad8](https://github.com/mamad8c)**: MAGI-2 in this program is possible because of the model files [MAGI-2-experts-1-2-4-bit](https://huggingface.co/Mamad8/MAGI-2-experts-1-2-4-bit), and the nodes [ComfyUI-MAGI2-Mamad](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad). Both are made by mamad8, are downloaded from their own pages and are not part of this program. The enlarger for the small first steps, [Wan2.2-Latent-Upscaler](https://huggingface.co/Mamad8/Wan2.2-Latent-Upscaler), is by mamad8 too. After the download the program changes one file of the nodes on your computer, so that the free memory of the card is read correctly on Windows. The change is ours, not by mamad8, and is listed in the folder of the nodes. Thanks also to **Alissonerdx** for the text encoder and for the Refiner of Sand.ai packed for home computers.
 
 MAGI-2 was made by [Sand.ai](https://sand.ai) and comes under the [MAGI Model Community License](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/blob/main/LICENSE): **non-commercial use only**, and neither the model nor its clips may be used to train other AI models. Copyright © 2026 SANDAI PTE. LIMITED. This program is not an official product of Sand.ai and is not endorsed by it.
 
